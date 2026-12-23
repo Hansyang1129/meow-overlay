@@ -1,0 +1,18 @@
+{
+  "id": "example",
+  "name": "示例插件",
+  "description": "复制本文件并改名为 <插件名>.json，填写插件仓库与版本信息",
+  "author": "your-name",
+  "license": "MIT",
+  "repo": "https://github.com/owner/plugin-repo",
+  "env": "both",
+  "depends": [],
+  "minModVersion": "0.1.0",
+  "versions": {
+    "0.1.0": {
+      "url": "https://github.com/owner/plugin-repo/releases/download/0.1.0/example.zip",
+      "sha256": "",
+      "minModVersion": "0.1.0"
+    }
+  }
+}

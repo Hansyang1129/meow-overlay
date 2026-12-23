@@ -31,6 +31,9 @@ Minecraft 1.20.1 Fabric 客户端叠加层 mod：内置 GraalJS 插件系统 + �
 ### 插件
 - 内置插件位于 `assets/meow-overlay/builtin/`，外置插件位于 `config/meow-overlay/plugins/`
 - manifest 注释头：`@id` / `@env` / `@priority` / `@depends`；`meow.isClient()` / `meow.isServer()` 分支
+- 外置插件索引见 [`plugin/`](plugin/)：**一个 `<插件名>.json` 对应一个独立插件仓库**，只存元数据（仓库地址、介绍、版本、sha256），不放插件代码
+- 下载器默认三源回退：`github.com` → `gh-proxy.org` → `gh-proxy.com`，并校验 `sha256`；本地自定义索引可放 `config/meow-overlay/plugin/`
+- 新增插件：复制 `plugin/example.json` 改名并填写，提 PR 即可（只审元数据，不审代码）
 
 ## 界面截图
 
