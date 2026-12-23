@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "com.meow.overlay.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "KeyboardMixin",
+    "ChatHudMixin",
+    "ChatSendMixin",
+    "ClientTickMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

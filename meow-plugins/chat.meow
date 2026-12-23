@@ -1,0 +1,13 @@
+// @id chat-mirror
+// @name Chat Mirror
+// @version 0.1.0
+// @env client
+// @depends better-chat
+// @priority 5
+
+// external plugin: mirrors MP chat into the overlay (now depends on builtin better-chat)
+meow.log("chat-mirror plugin online");
+
+meow.on("chat:receive", function (msg) {
+  meow.addLine("[chat] " + msg);
+});

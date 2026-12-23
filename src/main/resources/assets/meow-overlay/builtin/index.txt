@@ -1,0 +1,2 @@
+# built-in plugins list, one .meow per line
+better-chat.meow

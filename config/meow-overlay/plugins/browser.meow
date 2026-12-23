@@ -1,0 +1,16 @@
+// @id browser
+// @name Browser Backend
+// @version 0.1.0
+// @env client
+// @depends
+// @priority 10
+
+// external plugin: browser (external-link backend placeholder)
+meow.log("browser plugin online");
+
+// toggle hotkey C+M is kernel-level (core.toggle) - survives this plugin being disabled
+meow.on("core:ready", function () {
+  meow.setTitle("Meow Overlay  |  browser backend: external");
+  meow.addLine("C+M: toggle overlay (kernel)");
+  meow.addLine("browser placeholder - no embedded WebView yet");
+});

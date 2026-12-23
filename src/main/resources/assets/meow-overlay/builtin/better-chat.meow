@@ -1,0 +1,148 @@
+// @id better-chat
+// @name Better Chat
+// @version 0.3.0
+// @env both
+// @depends
+// @priority 100
+
+// Built-in, two-in-one (client + server). Client-side chat enhancement.
+// Network layer is live: kernel intercepts /dm /g /join /leave /groups,
+// sends C2S, and emits chat:deliver with the server reply.
+
+var C_DM = 0xFF7FD1C1;
+var C_GROUP = 0xFFFFD479;
+var C_SYS = 0xFF9AA5B1;
+var C_MENTION = 0xFFFF6B6B;
+var C_INFO = 0xFF8FD3C7;
+
+var stats = { total: 0, dm: 0, group: 0, system: 0, mention: 0 };
+var ignored = ["[meow]"];          // simple substring filters
+var showAll = true;                // vanilla chat + teleport lines go to the "全局" session
+
+function stamp() {
+  var d = new Date();
+  function p(n) { return n < 10 ? "0" + n : "" + n; }
+  return "[" + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds()) + "]";
+}
+
+function isIgnored(s) {
+  for (var i = 0; i < ignored.length; i++) {
+    if (ignored[i] && s.indexOf(ignored[i]) >= 0) return true;
+  }
+  return false;
+}
+
+/** Classify plain chat text into a category. Returns null for ordinary chat. */
+function classify(s) {
+  var t = String(s == null ? "" : s);
+  if (!t || isIgnored(t)) return null;
+
+  // system / server notices
+  if (/^\[Server\]/i.test(t) || /^\*\*\*/.test(t) || /^\[系统\]/.test(t)
+      || /^\[Meow/i.test(t) || /^\(系统\)/.test(t)) {
+    return { kind: "system", color: C_SYS, line: "[SYS] " + t };
+  }
+  // private messages (vanilla /msg, /tell, plugin DM formats)
+  if (/\bwhispers?\b/i.test(t) || /->/.test(t) || /^\[(DM|私聊)\]/i.test(t)) {
+    return { kind: "dm", color: C_DM, line: "[DM] " + t };
+  }
+  // group / channel chat (keep original tag, no duplicate prefix)
+  if (/^\[(G|群|#)[^\]]*\]/i.test(t) || /^\[[A-Za-z0-9_]{1,12}\]\s*<[^>]+>/.test(t)) {
+    return { kind: "group", color: C_GROUP, line: t };
+  }
+  // @mention
+  if (/@[A-Za-z0-9_\u4e00-\u9fa5]+/.test(t)) {
+    return { kind: "mention", color: C_MENTION, line: "[@] " + t };
+  }
+  if (showAll) return { kind: "chat", color: 0xFFFFFF, line: t };
+  return null; // ordinary chat stays in vanilla chat box + chat-mirror
+}
+
+function render(cls) {
+  meow.addLine(stamp() + " " + cls.line, cls.color);
+}
+
+function count(cls) {
+  stats.total++;
+  if (cls) stats[cls.kind]++;
+}
+
+if (meow.isClient()) {
+  meow.on("core:ready", function () {
+    meow.setTitle("Better Chat");
+    meow.addLine("Better Chat ready  " + stamp(), C_INFO);
+    meow.addLine("DM:  /dm <player> <text>   /msg <player> <text>", C_INFO);
+    meow.addLine("group: /join <g>  /g <g> <text>  /leave <g>  /groups", C_INFO);
+    meow.addLine("overlay: C+1 stats   C+2 show-all   C+3 clear", C_INFO);
+  });
+
+  meow.on("chat:receive", function (msg) {
+    var s = String(msg == null ? "" : msg);
+    if (!s) return;
+    var cls = classify(s);
+    count(cls);
+    if (cls) render(cls);
+  });
+
+  // Server replies, emitted by MeowNetwork S2C receiver.
+  // Roster/meta kinds are consumed by the UI, not rendered as chat lines.
+  var META = { "player_list": 1, "group_list": 1, "unread": 1, "dm-echo": 1 };
+  meow.on("chat:deliver", function (kind, from, text, extra) {
+    var k = String(kind == null ? "" : kind);
+    if (META[k]) return; // dm-echo only updates the outbox status, no duplicate line
+    var who = String(from == null ? "" : from);
+    var body = String(text == null ? "" : text);
+    var tag = String(extra == null ? "" : extra);
+    var color = C_INFO, line;
+    if (k === "dm") { color = C_DM; line = "[DM " + who + "] " + body; }
+    else if (k === "dm-echo") { color = C_DM; line = "[DM -> " + who + "] " + body; }
+    else if (k === "group" || k === "group_msg") {
+      // group_msg extra = group RS msgId RS read RS total
+      var parts = tag.split("\u001e");
+      var gname = parts.length > 0 ? parts[0] : "G";
+      var mid = parts.length > 1 ? parts[1] : "";
+      color = C_GROUP; line = "[G|" + gname + "|" + who + "] " + body
+        + (mid ? " \u27e6id:" + mid + "\u27e7" : "");
+    }
+    else if (k === "history") {
+      // extra = original kind RS scope RS sentAt
+      var hp = tag.split("\u001e");
+      var orig = hp.length > 0 ? hp[0] : "group";
+      var scope = hp.length > 1 ? hp[1] : "";
+      if (orig === "group") { color = C_GROUP; line = "[G|" + scope + "|" + who + "] " + body; }
+      else { color = C_DM; line = "[DM " + who + "] " + body; }
+    }
+    else if (k === "group_mail") { color = C_GROUP; line = "[GM|" + who + "|G] " + body; }
+    else if (k === "mail_deliver") { color = C_DM; line = "[留言 " + who + "] " + body; }
+    else if (k === "system") { color = C_SYS; line = "[SYS] " + body; }
+    else if (k === "group_sys") { color = C_SYS; line = "[GS|" + who + "] " + body; }
+    else { return; }
+    meow.addLine(stamp() + " " + line, color);
+  });
+
+  meow.bindCombo([67, 49], function () { // C + 1
+    meow.addLine(stamp() + " stats total=" + stats.total
+      + " dm=" + stats.dm + " group=" + stats.group
+      + " sys=" + stats.system + " @=" + stats.mention, C_INFO);
+  }, "better-chat.stats");
+
+  meow.bindCombo([67, 50], function () { // C + 2
+    showAll = !showAll;
+    meow.addLine(stamp() + " show-all " + (showAll ? "ON" : "OFF"), C_INFO);
+  }, "better-chat.showAll");
+
+  meow.bindCombo([67, 51], function () { // C + 3
+    meow.clearOverlay();
+    meow.addLine(stamp() + " cleared", C_INFO);
+  }, "better-chat.clear");
+} else {
+  meow.on("core:ready", function () {
+    meow.log("Better Chat server side ready (network layer pending)");
+  });
+
+  // Server-side observe hook (MeowOverlayServer emits before routing).
+  meow.on("chat:request", function (kind, from, target, text) {
+    meow.log("chat request kind=" + kind + " from=" + from
+      + " target=" + target + " text=" + text);
+  });
+}

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "meow-overlay",
+  "version": "${version}",
+  "name": "Meow Overlay",
+  "description": "In-game overlay with JS plugin system",
+  "authors": ["meow"],
+  "contact": {},
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.meow.overlay.server.MeowOverlayServer"],
+    "client": ["com.meow.overlay.client.MeowOverlayClient"]
+  },
+  "mixins": [
+    {
+      "config": "meow-overlay.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.13",
+    "minecraft": "~1.20.1",
+    "java": ">=17"
+  }
+}

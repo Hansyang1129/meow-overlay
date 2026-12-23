@@ -1,0 +1,17 @@
+# Gradle / build outputs
+.gradle/
+build/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# Game runtime dirs (worlds, logs, generated configs)
+run/
+runA/
+runB/
+*.log
+
+# WorkBuddy local state
+.workbuddy/
+
+# Runtime-generated server data
+config/meow-overlay/*.dat
