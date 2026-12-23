@@ -15,3 +15,6 @@ runB/
 
 # Runtime-generated server data
 config/meow-overlay/*.dat
+
+# External plugins live in their own repos (registered in plugin/*.json)
+meow-plugins/mtr-transit.meow
