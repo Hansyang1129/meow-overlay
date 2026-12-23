@@ -1,1 +1,76 @@
-# meow-overlay
+# Meow Overlay
+
+Minecraft 1.20.1 Fabric 客户端叠加层 mod：内置 GraalJS 插件系统 + 双端聊天/论坛/功能三视图。
+
+## 环境
+
+| 项 | 版本 |
+|---|---|
+| Minecraft | 1.20.1 |
+| Fabric Loader | 0.16.13 |
+| Fabric API | 0.92.0+1.20.1 |
+| Java | >= 17 |
+
+## 功能
+
+### 聊天（默认视图）
+- 会话列表按最近消息排序，「全局聊天」「系统通知」置顶
+- 私聊选人（在线/离线、离线留言、上线未读提示）、群聊（公开/限制/私密三级，创建者审批、成员管理、群类型切换）
+- 消息气泡、皮肤头像、已发送/未读/已阅状态、tpa 传送请求确认
+- 聊天历史服务端持久化（`chat-history.dat`），原版聊天框仅提示「您有新的消息。」/「您有消息未读。」
+
+### 论坛
+- 分类与排序（最新/最热），分类由服务端双语配置
+- 发帖（表单内标题 + 多行正文）、帖子详情、评论/回复
+- 发帖权限服务端可配「所有人 / 仅 OP」；帖子与评论服务端广播同步
+
+### 功能（可扩展注册入口）
+- 左侧功能列表 + 右侧绘制区，通过 `OverlayFeature` / `FeatureRegistry` 注册新功能
+- 内置「审核」：待审核列表、通过/驳回、状态筛选、详情查看（业务规则预留）
+
+### 插件
+- 内置插件位于 `assets/meow-overlay/builtin/`，外置插件位于 `config/meow-overlay/plugins/`
+- manifest 注释头：`@id` / `@env` / `@priority` / `@depends`；`meow.isClient()` / `meow.isServer()` 分支
+
+## 安装
+
+同一个 jar 同时放客户端 `mods/` 和服务端 `mods/`。
+
+首次启动后生成配置文件（位于 `config/meow-overlay/`）：
+
+| 文件 | 说明 |
+|---|---|
+| `forum-permission.dat` | `all`（默认，谁都能发帖）或 `op`（仅 OP） |
+| `forum-categories.dat` | 每行 `中文\|English`，默认含「建议 / Suggestion」 |
+| `chat-*.dat` | 群成员、类型、离线留言、已读、聊天历史等服务端数据 |
+
+## 快捷键
+
+| 键 | 功能 |
+|---|---|
+| `C + M` | 打开/关闭叠加层 |
+| `C + 1 / 2 / 3` | 统计 / 显示所有消息 / 清屏（由 better-chat 插件提供） |
+
+## 构建
+
+```bash
+./gradlew build
+```
+
+产物：`build/libs/meow-overlay-0.1.0+1.20.1.jar`
+
+## 双实例测试
+
+服务端 + 两个不同账号客户端（独立 runDir，避免文件锁冲突）：
+
+```bash
+./gradlew runServer --no-daemon
+./gradlew runClient -Pmeow.user=Player899 -Pmeow.runDir=runA -Pmeow.quickPlay=multiplayer:localhost:25565 --no-daemon
+./gradlew runClient -Pmeow.user=Player698 -Pmeow.runDir=runB -Pmeow.quickPlay=multiplayer:localhost:25565 --no-daemon
+```
+
+服务端 `server.properties` 需 `online-mode=false`，`eula.txt` 需 `eula=true`。
+
+## 协作边界
+
+见 [COLLABORATION.md](COLLABORATION.md)。
