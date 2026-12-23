@@ -1,0 +1,18 @@
+{
+  "id": "mtr-transit",
+  "name": "MTR 轨交",
+  "description": "外置 MTR 轨交查询插件：车站/线路时刻表、路径规划、中文/英文/拼音搜索，仅访问 127.0.0.1 本地 MTR 网页",
+  "author": "Hansyang1129",
+  "license": "MIT",
+  "repo": "https://github.com/Hansyang1129/meow-plugin-mtr-transit",
+  "env": "client",
+  "depends": [],
+  "minModVersion": "0.1.0",
+  "versions": {
+    "0.1.0": {
+      "url": "https://github.com/Hansyang1129/meow-plugin-mtr-transit/releases/download/0.1.0/mtr-transit.zip",
+      "sha256": "8ca208a5cd8492abe411062907260c5021e23aebdc240d792d71dbce6c06e254",
+      "minModVersion": "0.1.0"
+    }
+  }
+}
