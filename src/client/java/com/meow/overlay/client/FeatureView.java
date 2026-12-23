@@ -84,6 +84,16 @@ public final class FeatureView {
         return f != null && mx >= L.mx() && f.mouseScrolled(mx, my, amount, L);
     }
 
+    public boolean keyTyped(char chr, int modifiers, OverlayLayout L) {
+        OverlayFeature f = current();
+        return f != null && f.keyTyped(chr, modifiers, L);
+    }
+
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers, OverlayLayout L) {
+        OverlayFeature f = current();
+        return f != null && f.keyPressed(keyCode, scanCode, modifiers, L);
+    }
+
     private static boolean hit(double mx, double my, int x, int y, int w, int h) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }

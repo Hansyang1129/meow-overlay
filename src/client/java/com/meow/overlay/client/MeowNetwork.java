@@ -199,6 +199,11 @@ public final class MeowNetwork {
                     ForumData.addSyncedComment(p[0], d.from(), d.text(), p[1], at);
                 }
             }
+            case ChatProtocol.K_FORUM_STATUS_SYNC -> {
+                try {
+                    ForumData.setStatusSynced(d.from(), ForumData.Status.valueOf(d.text()));
+                } catch (IllegalArgumentException ignored) {}
+            }
             case ChatProtocol.K_FORUM_POST_ACK -> {
                 if (!"yes".equals(d.text())) forumNotice(d.extra());
             }
@@ -288,6 +293,11 @@ public final class MeowNetwork {
     public static boolean submitForumComment(String postId, String body, String replyTo) {
         return request(ChatProtocol.K_FORUM_COMMENT, postId,
                 ChatProtocol.joinList(body, replyTo == null ? "" : replyTo));
+    }
+
+    /** Submit an approval/rejection (broadcast to all players). */
+    public static boolean submitForumStatus(String postId, ForumData.Status status) {
+        return request(ChatProtocol.K_FORUM_STATUS, postId, status.name());
     }
 
     /** Tell the server the local player read a message (target = original sender). */

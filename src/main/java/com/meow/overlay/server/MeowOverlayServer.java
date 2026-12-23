@@ -345,6 +345,16 @@ public final class MeowOverlayServer implements ModInitializer {
                     }
                 }
             }
+            case ChatProtocol.K_FORUM_STATUS -> {
+                if (target != null && !target.isEmpty()
+                        && ("APPROVED".equals(text) || "REJECTED".equals(text) || "PENDING".equals(text))) {
+                    ChatProtocol.Deliver sync = new ChatProtocol.Deliver(ChatProtocol.K_FORUM_STATUS_SYNC,
+                            target, text, "");
+                    for (ServerPlayerEntity online : server.getPlayerManager().getPlayerList()) {
+                        deliver(online, sync);
+                    }
+                }
+            }
             case ChatProtocol.K_READ -> {
                 // target = original sender, text = message body, from = reader
                 if (DATA.markRead(target, from, text)) {

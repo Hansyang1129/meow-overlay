@@ -8,15 +8,8 @@
 // external plugin: browser (external-link backend placeholder)
 meow.log("browser plugin online");
 
-var KEY_C = 67;
-var KEY_M = 77;
-
 meow.on("core:ready", function () {
   meow.setTitle("Meow Overlay  |  browser backend: external");
-  meow.addLine("C+M: toggle overlay");
+  meow.addLine("C+M: toggle overlay (core)");
   meow.addLine("browser placeholder - no embedded WebView yet");
 });
-
-meow.bindCombo([KEY_C, KEY_M], function (key, sc) {
-  meow.toggleOverlay();
-}, "overlay.toggle");

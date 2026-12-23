@@ -114,6 +114,10 @@ public final class ChatProtocol {
     public static final String K_FORUM_COMMENT = "forum_comment";
     /** S2C: broadcast a comment. from = author, text = body, extra = postId RS replyTo RS sentAt. */
     public static final String K_FORUM_COMMENT_SYNC = "forum_comment_sync";
+    /** C2S: set review status. target = postId, text = APPROVED/REJECTED/PENDING. */
+    public static final String K_FORUM_STATUS = "forum_status";
+    /** S2C: broadcast status change. from = postId, text = status. */
+    public static final String K_FORUM_STATUS_SYNC = "forum_status_sync";
 
     public record Request(String kind, String target, String text) {}
     public record Deliver(String kind, String from, String text, String extra) {}

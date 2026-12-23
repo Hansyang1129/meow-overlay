@@ -22,6 +22,12 @@ public interface OverlayFeature {
 
     default boolean mouseScrolled(double mx, double my, double amount, OverlayLayout layout) { return false; }
 
+    /** Return true when a typed character was consumed by this feature. */
+    default boolean keyTyped(char chr, int modifiers, OverlayLayout layout) { return false; }
+
+    /** Return true when a key press was consumed by this feature. */
+    default boolean keyPressed(int keyCode, int scanCode, int modifiers, OverlayLayout layout) { return false; }
+
     default String placeholder() { return ""; }
 
     default void onShow() {}

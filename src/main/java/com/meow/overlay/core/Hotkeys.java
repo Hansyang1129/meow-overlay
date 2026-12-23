@@ -61,7 +61,9 @@ public final class Hotkeys {
             pressed.remove(keyCode);
             return false;
         }
-        if (action != PRESS && action != REPEAT) return false;
+        // Only the initial key-down edge may fire a binding. Firing on REPEAT
+        // makes toggle combos (e.g. C+M) flip open then immediately shut.
+        if (action != PRESS) return false;
 
         pressed.add(keyCode);
         boolean consumed = false;
@@ -74,6 +76,9 @@ public final class Hotkeys {
                 System.err.println("[meow] hotkey failed (" + b.label() + "): " + e.getMessage());
             }
             consumed = true;
+            // One action per combo press: core binds first, so a plugin binding
+            // the same keys cannot cancel it by firing a second toggle.
+            break;
         }
         return consumed;
     }

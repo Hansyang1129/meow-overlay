@@ -16,9 +16,20 @@ public final class MeowOverlayClient implements ClientModInitializer {
     public void onInitializeClient() {
         System.out.println("[meow] core init");
         OVERLAY.setDisplayConfig(DISPLAY);
+        PluginApi.setTaskDispatcher(task -> net.minecraft.client.MinecraftClient.getInstance().execute(task));
+        PluginApi.setFeatureRegistrar(new PluginApi.FeatureRegistrar() {
+            @Override public void register(String id, String label, org.graalvm.polyglot.Value renderer,
+                                           org.graalvm.polyglot.Value clickHandler,
+                                           org.graalvm.polyglot.Value scrollHandler,
+                                           org.graalvm.polyglot.Value keyHandler) {
+                FeatureRegistry.register(new ScriptFeature(id, label, renderer, clickHandler, scrollHandler, keyHandler));
+            }
+            @Override public void unregister(String id) { FeatureRegistry.unregister(id); }
+        });
 
         // Screen-based overlay: open/close via visibility, captures input, no pause
         OVERLAY.setVisibilityListener(visible -> {
+            System.out.println("[meow] overlay toggle -> " + visible);
             var mc = net.minecraft.client.MinecraftClient.getInstance();
             if (visible) {
                 if (!(mc.currentScreen instanceof OverlayScreen)) {

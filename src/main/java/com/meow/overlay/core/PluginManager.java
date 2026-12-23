@@ -293,6 +293,7 @@ public final class PluginManager {
 
     private void unloadOne(String id) {
         LoadedPlugin lp = loaded.remove(id);
+        PluginApi.unregisterFeature(id);
         if (lp != null && lp.context() != null) {
             try { lp.context().close(); } catch (Exception ignored) {}
         }

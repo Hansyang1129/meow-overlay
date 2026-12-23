@@ -1031,6 +1031,9 @@ public final class OverlayScreen extends Screen {
         if (view == View.FORUM && forumView.isComposing() && forumView.charTyped(chr, modifiers)) {
             return true;
         }
+        if (view == View.FEATURES && featureView.keyTyped(chr, modifiers, layout())) {
+            return true;
+        }
         return super.charTyped(chr, modifiers);
     }
 
@@ -1038,6 +1041,9 @@ public final class OverlayScreen extends Screen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (keyCode == 256) { state.setVisible(false); return true; }
         if (view == View.FORUM && forumView.isComposing() && forumView.keyPressed(keyCode, scanCode, modifiers)) {
+            return true;
+        }
+        if (view == View.FEATURES && featureView.keyPressed(keyCode, scanCode, modifiers, layout())) {
             return true;
         }
         if (keyCode == 257 || keyCode == 335) {

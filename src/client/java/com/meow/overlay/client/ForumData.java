@@ -133,6 +133,19 @@ public final class ForumData {
         }
     }
 
+    /** Apply a server-broadcast status change; idempotent. */
+    public static synchronized void setStatusSynced(String postId, Status status) {
+        load();
+        for (int i = 0; i < posts.size(); i++) {
+            Post p = posts.get(i);
+            if (!p.id().equals(postId) || p.status() == status) continue;
+            posts.set(i, new Post(p.id(), p.title(), p.category(), p.author(), p.body(),
+                    p.createdAt(), status, p.comments()));
+            save();
+            return;
+        }
+    }
+
     public static synchronized void setStatus(String postId, Status status) {
         load();
         for (int i = 0; i < posts.size(); i++) {

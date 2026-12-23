@@ -171,11 +171,11 @@ public final class ReviewView implements OverlayFeature {
         if (openId != null) {
             if (hit(mx, my, backX, backY, backW, backH)) { openId = null; return true; }
             if (hit(mx, my, detailApproveX, detailApproveY, 44, 16)) {
-                ForumData.setStatus(openId, ForumData.Status.APPROVED);
+                MeowNetwork.submitForumStatus(openId, ForumData.Status.APPROVED);
                 feedback.accept("已通过审批"); openId = null; return true;
             }
             if (hit(mx, my, detailRejectX, detailRejectY, 44, 16)) {
-                ForumData.setStatus(openId, ForumData.Status.REJECTED);
+                MeowNetwork.submitForumStatus(openId, ForumData.Status.REJECTED);
                 feedback.accept("已驳回"); openId = null; return true;
             }
             return true;
@@ -184,12 +184,12 @@ public final class ReviewView implements OverlayFeature {
             String pid = actionPostIds.get(i);
             int[] a = approveBtns.get(i), r = rejectBtns.get(i);
             if (hit(mx, my, a[0], a[1], a[2], a[3])) {
-                ForumData.setStatus(pid, ForumData.Status.APPROVED);
+                MeowNetwork.submitForumStatus(pid, ForumData.Status.APPROVED);
                 feedback.accept("已通过审批");
                 return true;
             }
             if (hit(mx, my, r[0], r[1], r[2], r[3])) {
-                ForumData.setStatus(pid, ForumData.Status.REJECTED);
+                MeowNetwork.submitForumStatus(pid, ForumData.Status.REJECTED);
                 feedback.accept("已驳回");
                 return true;
             }
