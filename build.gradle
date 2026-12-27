@@ -60,17 +60,41 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
-// loom 1.5.8 remapJar silently drops all classes with this mappings setup
-// (dev jar 67KB -> final jar 261B). Rebuild the final jar from the dev jar
-// after remap so the shipped artifact actually contains classes/resources.
-task rebuildJarFromDev(type: Jar) {
-    dependsOn tasks.named('remapJar')
-    archiveFileName = "${base.archivesName.get()}-${project.version}.jar"
-    destinationDirectory = layout.buildDirectory.dir('libs')
-    from zipTree(tasks.named('jar').flatMap { it.archiveFile })
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+// Loom 1.5.8's remapJar emits an empty jar (261B) with this Gradle/mappings setup.
+// Remap the dev jar directly with tiny-remapper 0.11.1 (named -> intermediary)
+// so the shipped jar contains properly mapped classes and resources.
+configurations {
+    remapTool
+}
+dependencies {
+    remapTool 'net.fabricmc:tiny-remapper:0.11.1'
+}
+tasks.register('remapDevJar', JavaExec) {
+    dependsOn tasks.named('jar')
+    classpath = configurations.remapTool
+    mainClass = 'net.fabricmc.tinyremapper.Main'
+    def outJar = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.version}.jar").get().asFile
+    outputs.file(outJar)
+    doFirst {
+        def loomCache = new File(gradle.gradleUserHomeDir,
+                "caches/fabric-loom/${project.minecraft_version}")
+        def mappings = new File(loomCache,
+                "net.fabricmc.yarn.${project.minecraft_version.replace('.', '_')}.${project.yarn_mappings}-v2/mappings.tiny")
+        def mcJar = new File(loomCache, 'minecraft-merged.jar')
+        if (!mappings.isFile() || !mcJar.isFile()) {
+            throw new GradleException("Missing Loom cache: ${mappings} / ${mcJar}")
+        }
+        outJar.delete()
+        args = [
+                tasks.named('jar').get().archiveFile.get().asFile.absolutePath,
+                outJar.absolutePath,
+                mappings.absolutePath,
+                'named', 'intermediary',
+                mcJar.absolutePath
+        ]
+    }
 }
 tasks.named('build') {
-    finalizedBy tasks.named('rebuildJarFromDev')
+    finalizedBy tasks.named('remapDevJar')
 }
 
