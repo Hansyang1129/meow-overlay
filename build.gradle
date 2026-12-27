@@ -65,16 +65,19 @@ java {
 // so the shipped jar contains properly mapped classes and resources.
 configurations {
     remapTool
+    embed
 }
 dependencies {
     remapTool 'net.fabricmc:tiny-remapper:0.11.1'
+    embed "org.graalvm.js:js:${project.graaljs_version}"
 }
 tasks.register('remapDevJar', JavaExec) {
     dependsOn tasks.named('jar')
     classpath = configurations.remapTool
     mainClass = 'net.fabricmc.tinyremapper.Main'
-    def outJar = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.version}.jar").get().asFile
+    def outJar = layout.buildDirectory.file("devlibs/${base.archivesName.get()}-${project.version}-remapped.jar").get().asFile
     outputs.file(outJar)
+    ext.outputJar = outJar
     doFirst {
         def loomCache = new File(gradle.gradleUserHomeDir,
                 "caches/fabric-loom/${project.minecraft_version}")
@@ -94,7 +97,50 @@ tasks.register('remapDevJar', JavaExec) {
         ]
     }
 }
+
+// Bundle GraalJS + transitive deps into the release jar so production
+// (client and server) does not need external polyglot jars on the classpath.
+// META-INF/services entries are merged instead of overwritten.
+tasks.register('bundleReleaseJar') {
+    dependsOn tasks.named('remapDevJar')
+    def finalJar = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.version}.jar").get().asFile
+    outputs.file(finalJar)
+    doLast {
+        finalJar.delete()
+        def services = [:]
+        def seen = new HashSet()
+        new java.util.zip.ZipOutputStream(new FileOutputStream(finalJar)).withCloseable { zos ->
+            def copyEntries = { File jf ->
+                new java.util.zip.ZipInputStream(new FileInputStream(jf)).withCloseable { zis ->
+                    java.util.zip.ZipEntry e
+                    while ((e = zis.nextEntry) != null) {
+                        if (e.isDirectory()) continue
+                        def n = e.name
+                        if (n == 'META-INF/MANIFEST.MF' || n.endsWith('.SF') || n.endsWith('.RSA') ||
+                                n.endsWith('.DSA') || n.endsWith('module-info.class')) continue
+                        if (n.startsWith('META-INF/services/')) {
+                            services.computeIfAbsent(n) { new LinkedHashSet() }.addAll(
+                                    new String(zis.readAllBytes(), 'UTF-8').readLines().findAll { !it.isEmpty() })
+                            continue
+                        }
+                        if (!seen.add(n)) continue
+                        zos.putNextEntry(new java.util.zip.ZipEntry(n))
+                        zos.write(zis.readAllBytes())
+                        zos.closeEntry()
+                    }
+                }
+            }
+            copyEntries(tasks.named('remapDevJar').get().outputJar)
+            configurations.embed.each { copyEntries(it) }
+            services.each { n, lines ->
+                zos.putNextEntry(new java.util.zip.ZipEntry(n))
+                zos.write((lines.join('\n') + '\n').getBytes('UTF-8'))
+                zos.closeEntry()
+            }
+        }
+    }
+}
 tasks.named('build') {
-    finalizedBy tasks.named('remapDevJar')
+    finalizedBy tasks.named('bundleReleaseJar')
 }
 
