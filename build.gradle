@@ -83,9 +83,15 @@ tasks.register('remapDevJar', JavaExec) {
                 "caches/fabric-loom/${project.minecraft_version}")
         def mappings = new File(loomCache,
                 "net.fabricmc.yarn.${project.minecraft_version.replace('.', '_')}.${project.yarn_mappings}-v2/mappings.tiny")
-        def mcJar = new File(loomCache, 'minecraft-merged.jar')
-        if (!mappings.isFile() || !mcJar.isFile()) {
-            throw new GradleException("Missing Loom cache: ${mappings} / ${mcJar}")
+        // tiny-remapper needs the MC classpath in the SOURCE namespace (named),
+        // otherwise only class names get remapped and member calls stay yarn-named
+        // (NoSuchMethodError at runtime). Loom writes the named merged jar here.
+        def mcJar = fileTree(new File(project.projectDir,
+                '.gradle/loom-cache/minecraftMaven/net/minecraft')) {
+            include '**/minecraft-merged-*.jar'
+        }.files.find { it.isFile() }
+        if (!mappings.isFile() || mcJar == null) {
+            throw new GradleException("Missing Loom named cache: ${mappings} / ${mcJar}")
         }
         outJar.delete()
         args = [
