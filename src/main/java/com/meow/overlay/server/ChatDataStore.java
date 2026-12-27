@@ -134,7 +134,7 @@ public final class ChatDataStore {
     // ---- mail ----
 
     public void addMail(String to, String from, String body) {
-        mails.add(new Mail(to, from, body, System.currentTimeMillis(), false));
+        mails.add(new Mail(to, from, cleanBody(body), System.currentTimeMillis(), false));
         saveMail();
     }
 
@@ -317,7 +317,10 @@ public final class ChatDataStore {
         });
         loadLines(GROUP_TYPES, line -> {
             String[] p = line.split(Character.toString(F), -1);
-            if (p.length >= 2) { groupTypes.put(p[0], p[1]); groupOwners.put(p[0], p[2]); }
+            if (p.length >= 2) {
+                groupTypes.put(p[0], p[1]);
+                groupOwners.put(p[0], p.length >= 3 ? p[2] : "");
+            }
         });
         loadLines(GROUP_APPS, applications::add);
         loadLines(HISTORY, line -> {
@@ -335,9 +338,15 @@ public final class ChatDataStore {
 
     /** Record a delivered chat message and persist. */
     public void addHistory(String kind, String scope, String sender, String body) {
-        history.add(new Hist(kind, scope, sender, body, System.currentTimeMillis()));
+        history.add(new Hist(kind, scope, sender, cleanBody(body), System.currentTimeMillis()));
         while (history.size() > HISTORY_MAX) history.remove(0);
         saveHistory();
+    }
+
+    /** Strip newlines and field delimiters so line-based .dat files never split a record. */
+    private static String cleanBody(String s) {
+        if (s == null) return "";
+        return s.replace('\r', ' ').replace('\n', ' ').replace(F, ' ').replace('\u001e', ' ');
     }
 
     /** Last N messages for a scope (group name / dm target), oldest first. */

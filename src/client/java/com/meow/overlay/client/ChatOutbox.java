@@ -47,6 +47,11 @@ public final class ChatOutbox {
         return s == null ? Status.SENT : s;
     }
 
+    /** Exact status for this message, or null if this client never sent it (e.g. history). */
+    public static synchronized Status peek(String target, String text) {
+        return live(key(target, text));
+    }
+
     /** Called when dm-echo arrives (target online, message delivered). */
     public static synchronized void markSent(String target, String text) {
         String k = key(target, text);
@@ -56,7 +61,9 @@ public final class ChatOutbox {
 
     /** Called when server says the message was stored as offline mail. */
     public static synchronized void markUnread(String target, String text) {
-        STATUS.put(key(target, text), Status.UNREAD);
+        String k = key(target, text);
+        STATUS.put(k, Status.UNREAD);
+        SENDING_AT.remove(k);
     }
 
     /** Called when a read receipt arrives: from = reader, text = body. */
@@ -80,7 +87,10 @@ public final class ChatOutbox {
         for (String k : STATUS.keySet()) {
             if (k.startsWith(target + "\u0000")) last = k;
         }
-        if (last != null) STATUS.put(last, s);
+        if (last != null) {
+            STATUS.put(last, s);
+            if (s != Status.SENDING) SENDING_AT.remove(last);
+        }
     }
 
     // ---- group message read aggregation (keyed by msgId) ----

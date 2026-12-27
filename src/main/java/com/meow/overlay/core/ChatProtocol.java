@@ -118,6 +118,10 @@ public final class ChatProtocol {
     public static final String K_FORUM_STATUS = "forum_status";
     /** S2C: broadcast status change. from = postId, text = status. */
     public static final String K_FORUM_STATUS_SYNC = "forum_status_sync";
+    /** C2S: request full forum sync from server (clears stale local cache first). */
+    public static final String K_FORUM_LIST_REQ = "forum_list_req";
+    /** S2C: instruct client to clear its local forum cache before a full sync. */
+    public static final String K_FORUM_CLEAR = "forum_clear";
 
     public record Request(String kind, String target, String text) {}
     public record Deliver(String kind, String from, String text, String extra) {}

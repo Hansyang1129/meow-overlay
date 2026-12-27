@@ -25,6 +25,7 @@ public final class MeowOverlayServer implements ModInitializer {
     private static boolean lifecycleRegistered = false;
 
     private static final ChatDataStore DATA = new ChatDataStore();
+    private static final ForumStore FORUM = new ForumStore();
 
     @Override
     public void onInitialize() {
@@ -79,8 +80,6 @@ public final class MeowOverlayServer implements ModInitializer {
     }
 
     private void handle(MinecraftServer server, ServerPlayerEntity sender, ChatProtocol.Request req) {
-        System.out.println("[meow][net] C2S received: kind=" + req.kind()
-                + " target=" + req.target() + " text=" + req.text());
         String kind = req.kind() == null ? "" : req.kind().toLowerCase();
         String from = sender.getGameProfile().getName();
         String target = req.target() == null ? "" : req.target();
@@ -102,6 +101,11 @@ public final class MeowOverlayServer implements ModInitializer {
             case ChatProtocol.K_GROUP -> group(server, sender, from, target, text);
             case ChatProtocol.K_JOIN -> {
                 if (!DATA.groupNames().contains(target)) {
+                    if (!isValidGroupName(target)) {
+                        deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM, "",
+                                "群名无效（需 1-24 个字符，且不含 : | 或控制字符）", ""));
+                        return;
+                    }
                     // new group -> public by default (legacy /join behavior)
                     DATA.createGroup(target, from, ChatProtocol.G_PUBLIC);
                     deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM, "", "已创建并加入群 " + target, ""));
@@ -142,14 +146,26 @@ public final class MeowOverlayServer implements ModInitializer {
             case ChatProtocol.K_GROUPS -> listGroups(sender, from);
             case ChatProtocol.K_GROUP_LIST -> sendGroupRoster(sender);
             case ChatProtocol.K_GROUP_CREATE -> {
+                if (!isValidGroupName(target)) {
+                    deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM, "",
+                            "群名无效（需 1-24 个字符，且不含 : | 或控制字符）", ""));
+                    return;
+                }
                 DATA.createGroup(target, from, ChatProtocol.G_PUBLIC);
                 deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM, "", "群已创建: " + target, target));
                 sendGroupRoster(sender);
             }
             case ChatProtocol.K_GROUP_CREATE_TYPED -> {
-                DATA.createGroup(target, from, text);
+                if (!isValidGroupName(target)) {
+                    deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM, "",
+                            "群名无效（需 1-24 个字符，且不含 : | 或控制字符）", ""));
+                    return;
+                }
+                String tType = (ChatProtocol.G_RESTRICTED.equals(text) || ChatProtocol.G_PRIVATE.equals(text))
+                        ? text : ChatProtocol.G_PUBLIC;
+                DATA.createGroup(target, from, tType);
                 deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM,
-                        "", "已创建" + typeLabel(text) + "群: " + target, target));
+                        "", "已创建" + typeLabel(tType) + "群: " + target, target));
                 sendGroupRoster(sender);
             }
             case ChatProtocol.K_GROUP_INVITE -> {
@@ -255,8 +271,8 @@ public final class MeowOverlayServer implements ModInitializer {
                 String owner = DATA.groupOwner(target);
                 if (owner == null || !owner.equalsIgnoreCase(from)) {
                     deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM, "", "只有创建者能改群名", ""));
-                } else if (text == null || text.trim().isEmpty()) {
-                    deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM, "", "新群名不能为空", ""));
+                } else if (!isValidGroupName(text)) {
+                    deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM, "", "新群名无效", ""));
                 } else if (DATA.rename(target, text.trim())) {
                     deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM,
                             "", "群已改名为 " + text.trim(), text.trim()));
@@ -296,14 +312,14 @@ public final class MeowOverlayServer implements ModInitializer {
                         }
                     }
                 } else {
-                    // DM history: scope stores "sender|recipient", render peer relative to requester.
+                    // DM history: from = real sender, extra scope slot carries the peer (other party).
                     for (ChatDataStore.Hist h : DATA.dmHistoryFor(from, target, 100)) {
                         String[] p = h.scope().split("\\|", -1);
                         String peer = p.length == 2
                                 ? (h.sender().equalsIgnoreCase(p[0]) ? p[1] : p[0]) : h.sender();
                         deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_HISTORY,
-                                peer, h.body(),
-                                ChatProtocol.joinList(ChatProtocol.K_DM, h.scope(),
+                                h.sender(), h.body(),
+                                ChatProtocol.joinList(ChatProtocol.K_DM, peer,
                                         Long.toString(h.sentAt()))));
                     }
                 }
@@ -317,30 +333,48 @@ public final class MeowOverlayServer implements ModInitializer {
                 deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_FORUM_CATS,
                         ChatProtocol.joinList(cats.toArray(new String[0])), "", ""));
             }
+            case ChatProtocol.K_FORUM_LIST_REQ -> {
+                boolean isOp = server.getPlayerManager().isOperator(sender.getGameProfile());
+                deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_FORUM_CLEAR, "", "", ""));
+                for (ForumStore.Post fp : FORUM.posts(isOp)) {
+                    deliver(sender, forumPostSync(fp));
+                    for (ForumStore.Comment fc : fp.comments()) {
+                        deliver(sender, forumCommentSync(fp.id(), fc));
+                    }
+                }
+            }
             case ChatProtocol.K_FORUM_POST -> {
-                boolean allowed = !ForumConfig.opOnly()
-                        || server.getPlayerManager().isOperator(sender.getGameProfile());
+                boolean isOp = server.getPlayerManager().isOperator(sender.getGameProfile());
+                boolean allowed = !ForumConfig.opOnly() || isOp;
                 String[] p = ChatProtocol.splitList(text);
                 String body = p.length > 0 ? p[0] : "";
                 String category = p.length > 1 ? p[1] : "综合";
                 String st = p.length > 2 ? p[2] : "APPROVED";
+                String title = target.trim();
+                if (title.length() > 128) title = title.substring(0, 128);
+                if (category.length() > 32) category = category.substring(0, 32);
+                if (body.length() > 4000) body = body.substring(0, 4000);
                 if (!allowed) {
                     deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_FORUM_POST_ACK,
                             "", "no", "仅 OP 可发帖"));
-                } else if (target == null || target.trim().isEmpty() || body.trim().isEmpty()) {
+                } else if (title.isEmpty() || body.trim().isEmpty()) {
                     deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_FORUM_POST_ACK,
                             "", "no", "标题和正文不能为空"));
                 } else {
-                    String status = "PENDING".equals(st) ? "PENDING" : "APPROVED";
-                    long now = System.currentTimeMillis();
-                    String postId = "p" + now + "-" + FORUM_SEQ.incrementAndGet();
-                    String extra = ChatProtocol.joinList(target.trim(), category, status,
-                            Long.toString(now), postId);
-                    ChatProtocol.Deliver sync = new ChatProtocol.Deliver(ChatProtocol.K_FORUM_POST_SYNC,
-                            from, body, extra);
+                    // Only OP may publish directly in OP-only mode; otherwise respect button choice.
+                    String status = ("PENDING".equals(st) || (ForumConfig.opOnly() && !isOp))
+                            ? "PENDING" : "APPROVED";
+                    ForumStore.Post fp = FORUM.addPost(title, category, from, body, status);
+                    ChatProtocol.Deliver sync = forumPostSync(fp);
+                    // Non-OP PENDING posts are broadcast for review visibility to OPs; APPROVED to all.
                     for (ServerPlayerEntity online : server.getPlayerManager().getPlayerList()) {
-                        deliver(online, sync);
+                        if ("APPROVED".equals(status)
+                                || server.getPlayerManager().isOperator(online.getGameProfile())) {
+                            deliver(online, sync);
+                        }
                     }
+                    // Always echo to the author (even if non-OP pending was only sent to OPs).
+                    deliver(sender, sync);
                     deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_FORUM_POST_ACK,
                             "", "yes", status));
                 }
@@ -349,22 +383,41 @@ public final class MeowOverlayServer implements ModInitializer {
                 String[] p = ChatProtocol.splitList(text);
                 String body = p.length > 0 ? p[0] : "";
                 String replyTo = p.length > 1 ? p[1] : "";
-                if (!body.trim().isEmpty() && target != null && !target.isEmpty()) {
-                    String extra = ChatProtocol.joinList(target, replyTo, Long.toString(System.currentTimeMillis()));
-                    ChatProtocol.Deliver sync = new ChatProtocol.Deliver(ChatProtocol.K_FORUM_COMMENT_SYNC,
-                            from, body, extra);
+                if (body.length() > 1000) body = body.substring(0, 1000);
+                if (replyTo.length() > 32) replyTo = replyTo.substring(0, 32);
+                boolean isOp = server.getPlayerManager().isOperator(sender.getGameProfile());
+                ForumStore.Post targetPost = FORUM.posts(true).stream()
+                        .filter(fp -> fp.id().equals(target)).findFirst().orElse(null);
+                if (targetPost == null || (!isOp && !"APPROVED".equals(targetPost.status()))) {
+                    deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_FORUM_POST_ACK,
+                            "", "no", "帖子不存在或未通过审核，无法评论"));
+                } else if (!body.trim().isEmpty() && FORUM.addComment(targetPost.id(), from, body, replyTo)) {
+                    List<ForumStore.Comment> cs = FORUM.posts(true).stream()
+                            .filter(fp -> fp.id().equals(targetPost.id()))
+                            .flatMap(fp -> fp.comments().stream()).toList();
+                    ForumStore.Comment fc = cs.get(cs.size() - 1);
+                    ChatProtocol.Deliver sync = forumCommentSync(targetPost.id(), fc);
                     for (ServerPlayerEntity online : server.getPlayerManager().getPlayerList()) {
                         deliver(online, sync);
                     }
                 }
             }
             case ChatProtocol.K_FORUM_STATUS -> {
-                if (target != null && !target.isEmpty()
+                boolean isOp = server.getPlayerManager().isOperator(sender.getGameProfile());
+                if (!isOp) {
+                    deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_FORUM_POST_ACK,
+                            "", "no", "仅 OP 可审核帖子"));
+                } else if (target != null && !target.isEmpty()
                         && ("APPROVED".equals(text) || "REJECTED".equals(text) || "PENDING".equals(text))) {
-                    ChatProtocol.Deliver sync = new ChatProtocol.Deliver(ChatProtocol.K_FORUM_STATUS_SYNC,
-                            target, text, "");
-                    for (ServerPlayerEntity online : server.getPlayerManager().getPlayerList()) {
-                        deliver(online, sync);
+                    if (FORUM.setStatus(target, text)) {
+                        ChatProtocol.Deliver sync = new ChatProtocol.Deliver(ChatProtocol.K_FORUM_STATUS_SYNC,
+                                target, text, "");
+                        for (ServerPlayerEntity online : server.getPlayerManager().getPlayerList()) {
+                            deliver(online, sync);
+                        }
+                    } else {
+                        deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_FORUM_POST_ACK,
+                                "", "no", "未找到该帖子（可能来自旧缓存）"));
                     }
                 }
             }
@@ -397,6 +450,28 @@ public final class MeowOverlayServer implements ModInitializer {
             default -> deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM,
                     "", "未知操作: " + kind, ""));
         }
+    }
+
+    private static boolean isValidGroupName(String name) {
+        if (name == null) return false;
+        String s = name.trim();
+        if (s.isEmpty() || s.length() > 24) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == ':' || c == '|' || c < 32) return false;
+        }
+        return true;
+    }
+
+    private static ChatProtocol.Deliver forumPostSync(ForumStore.Post fp) {
+        String extra = ChatProtocol.joinList(fp.title(), fp.category(), fp.status(),
+                Long.toString(fp.createdAt()), fp.id());
+        return new ChatProtocol.Deliver(ChatProtocol.K_FORUM_POST_SYNC, fp.author(), fp.body(), extra);
+    }
+
+    private static ChatProtocol.Deliver forumCommentSync(String postId, ForumStore.Comment fc) {
+        String extra = ChatProtocol.joinList(postId, fc.replyTo(), Long.toString(fc.createdAt()));
+        return new ChatProtocol.Deliver(ChatProtocol.K_FORUM_COMMENT_SYNC, fc.author(), fc.body(), extra);
     }
 
     private static String typeLabel(String type) {

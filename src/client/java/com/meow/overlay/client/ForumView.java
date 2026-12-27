@@ -33,6 +33,7 @@ public final class ForumView {
     /** Confirmed lines (each ends with '\n'); the active line lives in bodyField. */
     private final StringBuilder bodyLines = new StringBuilder();
     private boolean bodyFocused = false;
+    private int bodyScroll = 0;
     private int scroll = 0;
     private int detailScroll = 0;
 
@@ -51,7 +52,9 @@ public final class ForumView {
 
     public ForumView(OverlayScreen host) { this.host = host; }
 
-    public void onShow() { ForumData.load(); syncCategories(); }
+    public void onShow() { ForumData.load(); MeowNetwork.requestForumList(); syncCategories(); }
+    /** Called when switching away from the forum tab so hidden widgets never keep focus. */
+    public void onHide() { bodyFocused = false; removeTitleField(); }
     public boolean isComposing() { return mode == Mode.COMPOSE; }
     public boolean isBodyFocused() { return bodyFocused; }
     /** Bottom input box is only used for comments in post detail view. */
@@ -239,7 +242,8 @@ public final class ForumView {
         y += 16;
 
         commentRows.clear();
-        for (ForumData.Comment cm : p.comments()) {
+        for (int ci = 0; ci < p.comments().size(); ci++) {
+            ForumData.Comment cm = p.comments().get(ci);
             int ch = 14 + wrap(tr, cm.body(), L.mw() - 48).size() * 12 + 8;
             if (y > bottom) break;
             if (y + ch >= top) {
@@ -254,7 +258,7 @@ public final class ForumView {
                     c.drawTextWithShadow(tr, line, L.mx() + 18, ly, 0xFFD8E2E2);
                     ly += 12;
                 }
-                commentRows.add(new int[]{L.mx() + 12, y, L.mw() - 24, ch});
+                commentRows.add(new int[]{L.mx() + 12, y, L.mw() - 24, ch, ci});
             }
             y += ch + 2;
         }
@@ -296,18 +300,25 @@ public final class ForumView {
         c.fill(bodyBoxX + bodyBoxW - 1, bodyBoxY, bodyBoxX + bodyBoxW, bodyBoxY + bodyBoxH, 0xFF2A3A3C);
 
         int ly = bodyBoxY + 6;
-        for (String line : wrap(tr, bodyLines.toString(), bodyBoxW - 16)) {
-            if (ly + 12 > bodyBoxY + bodyBoxH - 4) break;
-            c.drawTextWithShadow(tr, line, bodyBoxX + 8, ly, 0xFFD8E2E2);
+        List<String> prevLines = wrap(tr, bodyLines.toString(), bodyBoxW - 16);
+        // Reserve the bottom row of the box for the active input field; never let it scroll out of view.
+        int maxPrevRows = Math.max(0, (bodyBoxH - 28) / 12);
+        int maxBodyScroll = Math.max(0, prevLines.size() - maxPrevRows);
+        bodyScroll = Math.max(0, Math.min(maxBodyScroll, bodyScroll));
+        int startRow = Math.max(0, prevLines.size() - maxPrevRows - bodyScroll);
+        int endRow = Math.min(prevLines.size(), startRow + maxPrevRows);
+        for (int i = startRow; i < endRow; i++) {
+            c.drawTextWithShadow(tr, prevLines.get(i), bodyBoxX + 8, ly, 0xFFD8E2E2);
             ly += 12;
         }
-        if (bodyField != null && ly + 20 <= bodyBoxY + bodyBoxH) {
+        if (bodyField != null) {
             bodyField.setX(bodyBoxX + 8);
             bodyField.setY(ly);
             bodyField.setWidth(bodyBoxW - 16);
             bodyField.render(c, mouseX, mouseY, 0);
         }
-        String hint = "Shift+Enter 换行";
+        String hint = prevLines.size() > maxPrevRows
+                ? "滚轮翻看上文 · Shift+Enter 换行" : "Shift+Enter 换行";
         c.drawTextWithShadow(tr, hint,
                 bodyBoxX + bodyBoxW - tr.getWidth(hint) - 2, bodyBoxY + bodyBoxH + 6, C_DIM);
     }
@@ -318,8 +329,9 @@ public final class ForumView {
             if (hit(mx, my, backX, backY, backW, backH)) { exitCompose(); return true; }
             if (hit(mx, my, ccX, ccY, ccW, ccH)) {
                 List<String> names = MeowNetwork.forumCategoryNames();
+                if (names.isEmpty()) return true;
                 int i = names.indexOf(composeCategory);
-                composeCategory = names.get((i + 1) % names.size());
+                composeCategory = names.get(((i < 0 ? 0 : i + 1)) % names.size());
                 return true;
             }
             if (hit(mx, my, publishX, publishY, publishW, publishH)) {
@@ -331,6 +343,7 @@ public final class ForumView {
             boolean titleHit = titleField != null
                     && hit(mx, my, titleFieldX, titleFieldY, titleFieldW, titleFieldH);
             bodyFocused = !titleHit && hit(mx, my, bodyBoxX, bodyBoxY, bodyBoxW, bodyBoxH);
+            if (bodyFocused) bodyScroll = 0; // snap back to the active line when clicking the body
             host.focusWidget(bodyFocused ? bodyField : (titleHit ? titleField : null));
             return bodyFocused || titleHit;
         }
@@ -354,8 +367,9 @@ public final class ForumView {
                 int[] r = commentRows.get(i);
                 if (hit(mx, my, r[0], r[1], r[2], r[3])) {
                     ForumData.Post p = find(openPostId);
-                    if (p != null && i < p.comments().size()) {
-                        replyTo = p.comments().get(i).author();
+                    int srcIdx = r.length > 4 ? r[4] : i;
+                    if (p != null && srcIdx >= 0 && srcIdx < p.comments().size()) {
+                        replyTo = p.comments().get(srcIdx).author();
                         return true;
                     }
                 }
@@ -398,15 +412,24 @@ public final class ForumView {
         // plain Enter here; only Shift+Enter commits a newline.
         if ((keyCode == 257 || keyCode == 335) && (modifiers & 1) != 0) {
             String line = bodyField.getText();
-            if (bodyLines.length() + line.length() < 2000) {
+            if (bodyLines.length() + line.length() + 1 <= 4000) {
                 bodyLines.append(line).append('\n');
                 bodyField.setText("");
+                bodyScroll = 0;
+            } else {
+                host.showNotice("正文长度已达上限");
             }
             return true;
         }
         if (keyCode == 259 && bodyField.getText().isEmpty()
                 && bodyLines.length() > 0 && bodyLines.charAt(bodyLines.length() - 1) == '\n') {
-            bodyLines.deleteCharAt(bodyLines.length() - 1); // backspace over newline
+            // Pull the previous line back into the editable field instead of leaving orphan text.
+            int end = bodyLines.length() - 1;
+            int prevNl = bodyLines.lastIndexOf("\n", end - 1);
+            String lastLine = bodyLines.substring(prevNl + 1, end);
+            bodyLines.delete(prevNl + 1, bodyLines.length());
+            bodyField.setText(lastLine);
+            bodyScroll = 0;
             return true;
         }
         return false;
@@ -458,7 +481,11 @@ public final class ForumView {
     }
 
     public boolean mouseScrolled(double mx, double my, double amount, OverlayLayout L) {
-        if (mx < L.mx() || mode == Mode.COMPOSE) return false;
+        if (mx < L.mx()) return false;
+        if (mode == Mode.COMPOSE) {
+            bodyScroll = Math.max(0, bodyScroll + (int) amount);
+            return true;
+        }
         if (mode == Mode.LIST) {
             int visible = Math.max(1, (L.by() - (L.my() + 36)) / 38);
             scroll = Math.max(0, Math.min(Math.max(0, visiblePosts().size() - visible),

@@ -365,11 +365,15 @@ public final class OverlayScreen extends Screen {
 
     private void setView(View v) {
         if (view == v) return;
+        View prev = view;
         view = v;
         msgScroll = 0;
+        if (prev == View.FORUM && v != View.FORUM) forumView.onHide();
         if (input != null) {
             input.visible = true;
-            if (v == View.CHAT) setFocused(input);
+            if (v == View.CHAT || (v == View.FORUM && forumView.needsBottomInput())) {
+                setFocused(input);
+            }
         }
         if (v == View.FORUM) forumView.onShow();
         if (v == View.FEATURES) featureView.onShow();
@@ -435,7 +439,8 @@ public final class OverlayScreen extends Screen {
             int ax = sx + 10, ay = y + 4;
             boolean skin = drawSkinAvatar(c, pname, ax, ay, 18);
             if (!skin) {
-                String initial = s.label().replace("# ", "").replace(" (离线)", "").substring(0, 1).toUpperCase();
+                String cleanLabel = s.label().replace("# ", "").replace(" (离线)", "").trim();
+                String initial = cleanLabel.isEmpty() ? "?" : cleanLabel.substring(0, 1).toUpperCase();
                 int avatarColor = s.kind() == Kind.GLOBAL ? 0xFF4A8D83
                         : s.kind() == Kind.SYSTEM ? 0xFF8D7A4A
                         : s.kind() == Kind.GROUP ? 0xFF6A5A8D
@@ -747,7 +752,9 @@ public final class OverlayScreen extends Screen {
         }
         ChatOutbox.Status status = null;
         if (mine && key.startsWith("dm:")) {
-            status = ChatOutbox.latest(key.substring(3));
+            // Match this bubble's own text; history or untracked lines default to SENT.
+            ChatOutbox.Status exact = ChatOutbox.peek(key.substring(3), t);
+            status = exact != null ? exact : ChatOutbox.Status.SENT;
         }
         return new Msg(t, color, mine, system, key, status, msgId, sender);
     }
@@ -835,6 +842,8 @@ public final class OverlayScreen extends Screen {
     }
 
     // ---- send ----
+
+    void showNotice(String msg) { showViewToast(msg); }
 
     private void showViewToast(String msg) {
         viewToast = msg == null ? "" : msg;

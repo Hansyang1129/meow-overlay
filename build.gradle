@@ -134,9 +134,14 @@ tasks.register('bundleReleaseJar') {
                         zos.putNextEntry(new java.util.zip.ZipEntry(n))
                         if (n == 'meow-overlay.mixins.json') {
                             def txt = new String(zis.readAllBytes(), 'UTF-8')
-                            if (!txt.contains('"refmap"')) {
+                            // Reuse Loom's annotation-processor refmap (already remapped to intermediary
+                            // by tiny-remapper), instead of a hand-maintained mapping table.
+                            if (txt.contains('"refmap"')) {
+                                txt = txt.replaceAll('"refmap"\\s*:\\s*"[^"]*"',
+                                        '"refmap": "client-meow-overlay-refmap.json"')
+                            } else {
                                 txt = txt.replace('"required": true,',
-                                        '"required": true,\n  "refmap": "meow-overlay-refmap.json",')
+                                        '"required": true,\n  "refmap": "client-meow-overlay-refmap.json",')
                             }
                             zos.write(txt.getBytes('UTF-8'))
                         } else {
@@ -153,36 +158,6 @@ tasks.register('bundleReleaseJar') {
                 zos.write((lines.join('\n') + '\n').getBytes('UTF-8'))
                 zos.closeEntry()
             }
-            // Mixin @Inject targets are written in yarn names; provide intermediary
-            // refMap so Mixin can resolve them in production (named -> intermediary).
-            def refmap = [
-                'com/meow/overlay/mixin/ClientTickMixin': [
-                    'tick': 'method_1574',
-                    'tick()V': 'method_1574()V'
-                ],
-                'com/meow/overlay/mixin/ChatHudMixin': [
-                    'addMessage': 'method_1812',
-                    'addMessage(Lnet/minecraft/text/Text;)V': 'method_1812(Lnet/minecraft/class_2561;)V'
-                ],
-                'com/meow/overlay/mixin/ChatSendMixin': [
-                    'sendMessage': 'method_44056',
-                    'sendMessage(Ljava/lang/String;Z)Z': 'method_44056(Ljava/lang/String;Z)Z'
-                ],
-                'com/meow/overlay/mixin/KeyboardMixin': [
-                    'onKey': 'method_1466',
-                    'onKey(JIIIZ)V': 'method_1466(JIIIZ)V',
-                    'onChar': 'method_1457',
-                    'onChar(JII)V': 'method_1457(JII)V'
-                ]
-            ]
-            def mappings = [:]
-            refmap.each { k, v ->
-                mappings[k] = v
-                mappings[k.replace('/', '.')] = v
-            }
-            zos.putNextEntry(new java.util.zip.ZipEntry('meow-overlay-refmap.json'))
-            zos.write(groovy.json.JsonOutput.toJson([mappings: mappings]).getBytes('UTF-8'))
-            zos.closeEntry()
         }
     }
 }

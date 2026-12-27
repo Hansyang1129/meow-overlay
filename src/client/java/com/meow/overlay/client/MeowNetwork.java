@@ -87,8 +87,6 @@ public final class MeowNetwork {
                 new Identifier(ChatProtocol.CH_S2C),
                 (client, handler, buf, response) -> {
                     ChatProtocol.Deliver d = ChatProtocol.decodeDeliver(buf.readString());
-                    System.out.println("[meow][net] S2C received: kind=" + d.kind()
-                            + " from=" + d.from() + " text=" + d.text());
                     client.execute(() -> handle(d, client));
                 });
     }
@@ -167,14 +165,13 @@ public final class MeowNetwork {
                 notice(client, "\u60a8\u6709\u65b0\u7684\u6d88\u606f\u3002");
             }
             case ChatProtocol.K_HISTORY -> {
-                // Replay as a chat:deliver so better-chat renders it into the right session.
-                String[] p = ChatProtocol.splitList(d.extra());
-                String origKind = p.length > 0 ? p[0] : ChatProtocol.K_GROUP;
-                String scope = p.length > 1 ? p[1] : "";
-                String when = p.length > 2 ? p[2] : "";
-                // Replay through the plugin so better-chat renders it into the right session.
-                MeowOverlayClient.EVENTS.emit("chat:deliver",
-                        "history", d.from(), d.text(), ChatProtocol.joinList(origKind, scope, when));
+                // Render inside the kernel: deduplicates against live/online mail lines and
+                // preserves the true sender direction (plugins only see live chat:deliver).
+                handleHistory(d, client);
+                return;
+            }
+            case ChatProtocol.K_FORUM_CLEAR -> {
+                ForumData.clearLocal();
             }
             case ChatProtocol.K_FORUM_CONFIG -> {
                 forumCanPost = !"op".equalsIgnoreCase(d.from());
@@ -226,6 +223,59 @@ public final class MeowNetwork {
 
         // Always forward to plugins (better-chat renders the body on the overlay).
         MeowOverlayClient.EVENTS.emit("chat:deliver", d.kind(), d.from(), d.text(), d.extra());
+    }
+
+    private static void handleHistory(ChatProtocol.Deliver d, net.minecraft.client.MinecraftClient client) {
+        String[] p = ChatProtocol.splitList(d.extra());
+        String origKind = p.length > 0 ? p[0] : ChatProtocol.K_GROUP;
+        String scope = p.length > 1 ? p[1] : "";
+        long when = System.currentTimeMillis();
+        if (p.length > 2) {
+            try { when = Long.parseLong(p[2]); } catch (NumberFormatException ignored) {}
+        }
+        String me = client.player == null ? "" : client.player.getName().getString();
+        String body = d.text() == null ? "" : d.text();
+        String sender = d.from() == null ? "" : d.from();
+        String lineBody;
+        int color;
+        String dupAlt = null;
+        if (ChatProtocol.K_DM.equals(origKind)) {
+            color = 0xFF7FD1C1;
+            if (sender.equalsIgnoreCase(me)) {
+                String peer = scope.isEmpty() ? sender : scope;
+                lineBody = "[DM -> " + peer + "] " + body;
+            } else {
+                lineBody = "[DM " + sender + "] " + body;
+                dupAlt = "[留言 " + sender + "] " + body; // already delivered as offline mail
+            }
+        } else {
+            color = 0xFFFFD479;
+            lineBody = "[G|" + scope + "|" + sender + "] " + body;
+        }
+        if (hasOverlayLine(lineBody) || (dupAlt != null && hasOverlayLine(dupAlt))) return;
+        String stamp = "[" + new java.text.SimpleDateFormat("HH:mm:ss").format(new java.util.Date(when)) + "] ";
+        MeowOverlayClient.OVERLAY.addLine(stamp + lineBody, color);
+    }
+
+    private static boolean hasOverlayLine(String lineBody) {
+        for (com.meow.overlay.core.OverlayState.Line l : MeowOverlayClient.OVERLAY.getLines()) {
+            if (normalizeLine(l.text()).equals(lineBody)) return true;
+        }
+        return false;
+    }
+
+    private static String normalizeLine(String raw) {
+        if (raw == null) return "";
+        String t = raw;
+        if (t.matches("^\\[\\d{2}:\\d{2}:\\d{2}\\].*")) t = t.substring(11).trim();
+        int idAt = t.indexOf("\u27e6id:");
+        if (idAt >= 0) t = t.substring(0, idAt).trim();
+        return t;
+    }
+
+    /** Ask the server for the authoritative forum list (posts, comments, statuses). */
+    public static void requestForumList() {
+        request(ChatProtocol.K_FORUM_LIST_REQ, "", "");
     }
 
     private static void notice(net.minecraft.client.MinecraftClient client, String text) {

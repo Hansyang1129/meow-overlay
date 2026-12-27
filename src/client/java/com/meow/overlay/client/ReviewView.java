@@ -41,7 +41,7 @@ public final class ReviewView implements OverlayFeature {
     @Override public String id() { return "review"; }
     @Override public String label() { return "审核"; }
     @Override public String placeholder() { return "审核视图：在列表中选择条目并执行通过 / 驳回"; }
-    @Override public void onShow() { ForumData.load(); }
+    @Override public void onShow() { ForumData.load(); MeowNetwork.requestForumList(); }
 
     @Override
     public void render(DrawContext c, int mouseX, int mouseY, OverlayLayout L) {
@@ -172,11 +172,11 @@ public final class ReviewView implements OverlayFeature {
             if (hit(mx, my, backX, backY, backW, backH)) { openId = null; return true; }
             if (hit(mx, my, detailApproveX, detailApproveY, 44, 16)) {
                 MeowNetwork.submitForumStatus(openId, ForumData.Status.APPROVED);
-                feedback.accept("已通过审批"); openId = null; return true;
+                feedback.accept("已提交审核请求"); openId = null; return true;
             }
             if (hit(mx, my, detailRejectX, detailRejectY, 44, 16)) {
                 MeowNetwork.submitForumStatus(openId, ForumData.Status.REJECTED);
-                feedback.accept("已驳回"); openId = null; return true;
+                feedback.accept("已提交审核请求"); openId = null; return true;
             }
             return true;
         }
@@ -185,12 +185,12 @@ public final class ReviewView implements OverlayFeature {
             int[] a = approveBtns.get(i), r = rejectBtns.get(i);
             if (hit(mx, my, a[0], a[1], a[2], a[3])) {
                 MeowNetwork.submitForumStatus(pid, ForumData.Status.APPROVED);
-                feedback.accept("已通过审批");
+                feedback.accept("已提交审核请求");
                 return true;
             }
             if (hit(mx, my, r[0], r[1], r[2], r[3])) {
                 MeowNetwork.submitForumStatus(pid, ForumData.Status.REJECTED);
-                feedback.accept("已驳回");
+                feedback.accept("已提交审核请求");
                 return true;
             }
         }

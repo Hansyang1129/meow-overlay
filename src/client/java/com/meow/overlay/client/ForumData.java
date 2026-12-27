@@ -44,10 +44,10 @@ public final class ForumData {
                 if (p.length < 2) continue;
                 if ("POST".equals(p[0]) && p.length >= 8) {
                     Status st = parseStatus(p[6]);
-                    posts.add(new Post(p[1], p[2], p[3], p[4], p[7],
+                    posts.add(new Post(p[1], unesc(p[2]), unesc(p[3]), unesc(p[4]), unesc(p[7]),
                             parseLong(p[5]), st, new ArrayList<>()));
                 } else if ("COMMENT".equals(p[0]) && p.length >= 7) {
-                    Comment c = new Comment(p[2], p[3], p[6], parseLong(p[5]), p[4]);
+                    Comment c = new Comment(p[2], unesc(p[3]), unesc(p[6]), parseLong(p[5]), unesc(p[4]));
                     for (int i = 0; i < posts.size(); i++) {
                         Post post = posts.get(i);
                         if (post.id().equals(p[1])) {
@@ -158,14 +158,20 @@ public final class ForumData {
         }
     }
 
+    /** Clear local cache before applying an authoritative full sync from the server. */
+    public static synchronized void clearLocal() {
+        posts.clear();
+        save();
+    }
+
     private static void save() {
         List<String> out = new ArrayList<>();
         for (Post p : posts) {
-            out.add(String.join(Character.toString(F), "POST", p.id(), p.title(), p.category(),
-                    p.author(), Long.toString(p.createdAt()), p.status().name(), p.body()));
+            out.add(String.join(Character.toString(F), "POST", p.id(), esc(p.title()), esc(p.category()),
+                    esc(p.author()), Long.toString(p.createdAt()), p.status().name(), esc(p.body())));
             for (Comment c : p.comments()) {
-                out.add(String.join(Character.toString(F), "COMMENT", p.id(), c.id(), c.author(),
-                        c.replyTo(), Long.toString(c.createdAt()), c.body()));
+                out.add(String.join(Character.toString(F), "COMMENT", p.id(), c.id(), esc(c.author()),
+                        esc(c.replyTo()), Long.toString(c.createdAt()), esc(c.body())));
             }
         }
         try {
@@ -178,6 +184,31 @@ public final class ForumData {
 
     private static Status parseStatus(String s) {
         try { return Status.valueOf(s); } catch (Exception e) { return Status.APPROVED; }
+    }
+
+    /** Escape backslashes, newlines and the field separator for single-line persistence. */
+    private static String esc(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\n", "\\n")
+                .replace("\r", "\\r").replace(String.valueOf(F), "\\f");
+    }
+
+    private static String unesc(String s) {
+        if (s == null || s.indexOf('\\') < 0) return s;
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\' && i + 1 < s.length()) {
+                char n = s.charAt(++i);
+                if (n == 'n') sb.append('\n');
+                else if (n == 'r') sb.append('\r');
+                else if (n == 'f') sb.append(F);
+                else sb.append(n);
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     private static long parseLong(String s) {
