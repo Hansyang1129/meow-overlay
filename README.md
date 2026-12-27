@@ -73,7 +73,7 @@ Minecraft 1.20.1 Fabric 客户端叠加层 mod：内置 GraalJS 插件系统 + �
 ./gradlew build
 ```
 
-产物：`build/libs/meow-overlay-0.1.0+1.20.1.jar`
+产物：`build/libs/meow-overlay-0.1.3+1.20.1.jar`
 
 ## 双实例测试
 
