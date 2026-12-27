@@ -44,10 +44,12 @@ public final class MeowOverlayClient implements ClientModInitializer {
         // kernel-level toggle hotkey (C=67, M=77) - survives any plugin being disabled
         HOTKEYS.bindCore(new int[]{67, 77}, OVERLAY::toggle, "core.toggle");
 
-        // client: external plugins come from enabled resource packs (vanilla UI manages them)
+        // client: external plugins come from the root meow-plugins/ dir (hot-reload, no game restart)
         PLUGINS = new PluginManager(RuntimeEnv.CLIENT, EVENTS, HOTKEYS,
-                OVERLAY, CONTEXT.stateStore(), new ResourcePackSource());
+                OVERLAY, CONTEXT.stateStore(), new com.meow.overlay.core.PluginSource.Directory(
+                        com.meow.overlay.MeowOverlay.PLUGIN_DIR));
         CONTEXT.setManager(PLUGINS);
+        PluginInstaller.startAsync();
         PLUGINS.loadAll();
         MeowNetwork.init();
         EVENTS.emit("core:ready");

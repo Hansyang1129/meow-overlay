@@ -1,0 +1,11 @@
+{
+  "plugins": [
+    "mtr-transit",
+    {
+      "id": "my-plugin",
+      "file": "my-plugin.meow",
+      "url": "https://github.com/owner/my-plugin/releases/download/0.1.0/my-plugin.zip",
+      "sha256": ""
+    }
+  ]
+}

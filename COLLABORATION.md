@@ -10,8 +10,8 @@
 
 | 角色 | 职责 | 可改文件 | 禁止改 |
 |---|---|---|---|
-| **内核侧**（另一路） | Java 内核、构建、mixin、网络层、入口、设置面板、资源包加载 | `src/main/java/**`、`src/client/java/**`、`build.gradle`、`gradle.properties`、`settings.gradle`、`fabric.mod.json`、`*.mixins.json` | 任何 `.meow` 插件内容 |
-| **插件侧**（我） | 内置插件 + 外置样例插件，纯 `.meow` JS | `src/main/resources/**/builtin/*.meow`、`meow-plugins/*.meow`、`run/resourcepacks/**/meow/*.meow` | 任何 Java / 构建 / mixin / 元数据文件 |
+| **内核侧**（另一路） | Java 内核、构建、mixin、网络层、入口、设置面板、插件自动安装 | `src/main/java/**`、`src/client/java/**`、`build.gradle`、`gradle.properties`、`settings.gradle`、`fabric.mod.json`、`*.mixins.json` | 任何 `.meow` 插件内容 |
+| **插件侧**（我） | 内置插件 + 外置样例插件，纯 `.meow` JS | `src/main/resources/**/builtin/*.meow`、`meow-plugins/*.meow`、`run/meow-plugins/*.meow` | 任何 Java / 构建 / mixin / 元数据文件 |
 
 **临时授权（2026-12-21 17:33 起，指挥官口头批准）**：
 - 17:33 授权改 `OverlayScreen.java`（聊天界面壳）。
@@ -45,7 +45,7 @@
 - manifest front-matter（`@id` / `@name` / `@version` / `@env` / `@depends` / `@priority`）
 - `PluginManager`：内置 + 外置双来源、依赖 DFS 拓扑排序、故障隔离、热重载、enable/disable
 - `PluginApi`：`isClient()` / `isServer()` / `env()` / `on` / `emit` / `bindCombo` / overlay API / `isEnabled` / `enable` / `disable`
-- 资源包外置源（`ResourcePackSource`，读 `options.txt` + `resourcepacks/*`）
+- 外置源统一为根目录 `meow-plugins/*.meow`（`PluginSource.Directory`，客户端/服务端一致，热重载无需重启）；`config/meow-overlay/install.json` 声明插件，启动异步补拉缺失文件（`PluginInstaller` + `PluginSources` 三源/sha256）
 - 设置面板（`SettingsScreen`）+ 全屏/窗口（`DisplayConfig`）+ 内核级 C+M 热键（`bindCore`）
 - 客户端 mixin：`KeyboardMixin` / `ChatHudMixin`（`chat:receive` → 纯文本）/ `ClientTickMixin`
 

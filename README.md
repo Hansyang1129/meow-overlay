@@ -29,10 +29,11 @@ Minecraft 1.20.1 Fabric 客户端叠加层 mod：内置 GraalJS 插件系统 + �
 - 内置「审核」：待审核列表、通过/驳回、状态筛选、详情查看（业务规则预留）
 
 ### 插件
-- 内置插件位于 `assets/meow-overlay/builtin/`，外置插件位于 `config/meow-overlay/plugins/`
+- 内置插件位于 jar 内 `assets/meow-overlay/builtin/`；外置插件统一位于游戏根目录 `meow-plugins/*.meow`（客户端/服务端一致，支持热重载，无需重启游戏）
+- 自动安装：在 `config/meow-overlay/install.json` 的 `plugins` 数组中声明插件，启动时若 `meow-plugins/` 中已存在对应文件则跳过，缺失则自动下载并校验 `sha256`；支持插件 id（走索引）或自包含 `{id, file, url, sha256}` 条目，见 [`config/meow-overlay/install.example.json`](config/meow-overlay/install.example.json)
 - manifest 注释头：`@id` / `@env` / `@priority` / `@depends`；`meow.isClient()` / `meow.isServer()` 分支
-- 外置插件索引见 [`plugin/`](plugin/)：**一个 `<插件名>.json` 对应一个独立插件仓库**，只存元数据（仓库地址、介绍、版本、sha256），不放插件代码
-- 下载器默认三源回退：`github.com` → `gh-proxy.org` → `gh-proxy.com`，并校验 `sha256`；本地自定义索引可放 `config/meow-overlay/plugin/`
+- 外置插件索引见 [`plugin/`](plugin/)：**一个 `<插件名>.json` 对应一个独立插件仓库**，只存元数据（仓库地址、介绍、版本、sha256），不放插件代码；本地自定义索引可放 `config/meow-overlay/plugin/`
+- 下载器默认三源回退：`github.com` → `gh-proxy.org` → `gh-proxy.com`，并校验 `sha256`；`.zip` 发布包自动解出 `meow/*.meow` 到 `meow-plugins/`
 - 新增插件：复制 `plugin/example.json` 改名并填写，提 PR 即可（只审元数据，不审代码）
 
 ## 界面截图
@@ -56,6 +57,8 @@ Minecraft 1.20.1 Fabric 客户端叠加层 mod：内置 GraalJS 插件系统 + �
 | `forum-permission.dat` | `all`（默认，谁都能发帖）或 `op`（仅 OP） |
 | `forum-categories.dat` | 每行 `中文\|English`，默认含「建议 / Suggestion」 |
 | `chat-*.dat` | 群成员、类型、离线留言、已读、聊天历史等服务端数据 |
+| `plugins.json` | 插件启停状态 |
+| `install.json` | 声明需要自动补拉的插件（已存在则不动） |
 
 ## 快捷键
 
