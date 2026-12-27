@@ -240,10 +240,18 @@ public final class OverlayScreen extends Screen {
 
     /** Widget helpers for sub-views (Screen.addDrawableChild / remove are protected). */
     void addWidget(TextFieldWidget w) { addDrawableChild(w); }
-    void removeWidget(TextFieldWidget w) { remove(w); }
+    void removeWidget(TextFieldWidget w) {
+        if (getFocused() == w) setFocused((net.minecraft.client.gui.Element) null);
+        remove(w);
+    }
+    /** ParentElement.charTyped only routes to getFocused(), not all children. */
+    void focusWidget(TextFieldWidget w) { setFocused(w); }
 
     private void createInput() {
-        if (input != null) remove(input);
+        if (input != null) {
+            if (getFocused() == input) setFocused((net.minecraft.client.gui.Element) null);
+            remove(input);
+        }
         var tr = MinecraftClient.getInstance().textRenderer;
         input = new TextFieldWidget(tr, ix, iy, iw, ih, Text.literal(""));
         input.setMaxLength(256);
@@ -258,7 +266,7 @@ public final class OverlayScreen extends Screen {
     public void tick() {
         super.tick();
         if (focusDelay > 0 && --focusDelay == 0 && input != null) {
-            input.setFocused(true);
+            setFocused(input);
         }
     }
 
@@ -359,7 +367,10 @@ public final class OverlayScreen extends Screen {
         if (view == v) return;
         view = v;
         msgScroll = 0;
-        if (input != null) input.visible = true;
+        if (input != null) {
+            input.visible = true;
+            if (v == View.CHAT) setFocused(input);
+        }
         if (v == View.FORUM) forumView.onShow();
         if (v == View.FEATURES) featureView.onShow();
         updateInputPlaceholder();
@@ -379,7 +390,9 @@ public final class OverlayScreen extends Screen {
 
         boolean needInput = view == View.FORUM && forumView.needsBottomInput();
         input.visible = needInput;
-        if (!needInput) input.setFocused(false);
+        if (!needInput && getFocused() == input) {
+            setFocused((net.minecraft.client.gui.Element) null);
+        }
         if (needInput) {
             c.fill(mx + 8, by - 6, mx + mw - 8, by - 5, 0xFF2A3A3C);
             updateInputPlaceholder();
@@ -600,6 +613,9 @@ public final class OverlayScreen extends Screen {
 
     /** Send read receipts for incoming DMs in the currently open session (once each). */
     private void markSessionRead(Session s) {
+        if (readSent.add("dmhist:" + s.target())) {
+            MeowNetwork.requestHistory(s.target());
+        }
         for (OverlayState.Line line : state.getLines()) {
             String t = line.text();
             if (t == null || !t.contains("[DM " + s.target() + "]")) continue;
@@ -1028,9 +1044,6 @@ public final class OverlayScreen extends Screen {
 
     @Override
     public boolean charTyped(char chr, int modifiers) {
-        if (view == View.FORUM && forumView.isComposing() && forumView.charTyped(chr, modifiers)) {
-            return true;
-        }
         if (view == View.FEATURES && featureView.keyTyped(chr, modifiers, layout())) {
             return true;
         }

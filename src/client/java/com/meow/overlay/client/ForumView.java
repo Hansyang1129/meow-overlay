@@ -28,7 +28,10 @@ public final class ForumView {
     private String openPostId = null;
     private String replyTo = "";
     private TextFieldWidget titleField;
-    private final StringBuilder bodyText = new StringBuilder();
+    /** Native MC text field as the IME-capable input proxy for the body editor. */
+    private TextFieldWidget bodyField;
+    /** Confirmed lines (each ends with '\n'); the active line lives in bodyField. */
+    private final StringBuilder bodyLines = new StringBuilder();
     private boolean bodyFocused = false;
     private int scroll = 0;
     private int detailScroll = 0;
@@ -68,11 +71,19 @@ public final class ForumView {
             titleField.setMaxLength(64);
             titleField.setPlaceholder(Text.literal("输入帖子标题"));
             host.addWidget(titleField);
-            titleField.setFocused(true);
+            host.focusWidget(titleField);
         } else {
             titleField.setX(titleFieldX);
             titleField.setY(titleFieldY);
             titleField.setWidth(titleFieldW);
+        }
+        if (bodyField == null) {
+            // Plain visible TextFieldWidget: identical IME path to titleField, renders active line.
+            bodyField = new TextFieldWidget(tr, 0, 0, 10, 14, Text.literal(""));
+            bodyField.setMaxLength(2000);
+            bodyField.setPlaceholder(Text.literal("在此输入正文…"));
+            host.addWidget(bodyField);
+            bodyField.setFocused(false);
         }
     }
 
@@ -81,6 +92,14 @@ public final class ForumView {
             host.removeWidget(titleField);
             titleField = null;
         }
+        if (bodyField != null) {
+            host.removeWidget(bodyField);
+            bodyField = null;
+        }
+    }
+
+    private String bodyText() {
+        return bodyLines.toString() + (bodyField == null ? "" : bodyField.getText());
     }
 
     public String placeholder() {
@@ -277,24 +296,20 @@ public final class ForumView {
         c.fill(bodyBoxX + bodyBoxW - 1, bodyBoxY, bodyBoxX + bodyBoxW, bodyBoxY + bodyBoxH, 0xFF2A3A3C);
 
         int ly = bodyBoxY + 6;
-        List<String> lines = wrap(tr, bodyText.toString(), bodyBoxW - 16);
-        int drawn = 0;
-        for (String line : lines) {
+        for (String line : wrap(tr, bodyLines.toString(), bodyBoxW - 16)) {
             if (ly + 12 > bodyBoxY + bodyBoxH - 4) break;
             c.drawTextWithShadow(tr, line, bodyBoxX + 8, ly, 0xFFD8E2E2);
             ly += 12;
-            drawn++;
         }
-        if (bodyFocused && drawn > 0) {
-            // caret sits on the last *drawn* line, right after its visible text
-            String last = lines.get(drawn - 1);
-            int caretY = bodyBoxY + 6 + (drawn - 1) * 12;
-            c.fill(bodyBoxX + 8 + tr.getWidth(last) + 1, caretY - 1,
-                    bodyBoxX + 10 + tr.getWidth(last), caretY + 9, C_ACCENT);
+        if (bodyField != null && ly + 20 <= bodyBoxY + bodyBoxH) {
+            bodyField.setX(bodyBoxX + 8);
+            bodyField.setY(ly);
+            bodyField.setWidth(bodyBoxW - 16);
+            bodyField.render(c, mouseX, mouseY, 0);
         }
-        if (bodyText.length() == 0 && !bodyFocused) {
-            c.drawTextWithShadow(tr, "在此输入正文…", bodyBoxX + 8, bodyBoxY + 6, C_DIM);
-        }
+        String hint = "Shift+Enter 换行";
+        c.drawTextWithShadow(tr, hint,
+                bodyBoxX + bodyBoxW - tr.getWidth(hint) - 2, bodyBoxY + bodyBoxH + 6, C_DIM);
     }
 
     public boolean mouseClicked(double mx, double my, OverlayLayout L,
@@ -313,9 +328,11 @@ public final class ForumView {
             if (hit(mx, my, submitX, submitY, submitW, submitH)) {
                 publish(ForumData.Status.PENDING, me, feedback); return true;
             }
-            bodyFocused = hit(mx, my, bodyBoxX, bodyBoxY, bodyBoxW, bodyBoxH);
-            if (bodyFocused && titleField != null) titleField.setFocused(false);
-            return bodyFocused;
+            boolean titleHit = titleField != null
+                    && hit(mx, my, titleFieldX, titleFieldY, titleFieldW, titleFieldH);
+            bodyFocused = !titleHit && hit(mx, my, bodyBoxX, bodyBoxY, bodyBoxW, bodyBoxH);
+            host.focusWidget(bodyFocused ? bodyField : (titleHit ? titleField : null));
+            return bodyFocused || titleHit;
         }
         if (mode == Mode.LIST) {
             if (hit(mx, my, composeX, composeY, composeW, composeH)) {
@@ -323,7 +340,9 @@ public final class ForumView {
                     feedback.accept("当前服务器仅 OP 可发帖");
                     return true;
                 }
-                mode = Mode.COMPOSE; bodyText.setLength(0); replyTo = "";
+                mode = Mode.COMPOSE; bodyLines.setLength(0);
+                if (bodyField != null) bodyField.setText("");
+                replyTo = "";
                 bodyFocused = false; return true;
             }
             if (hit(mx, my, sortX, sortY, sortW, sortH)) {
@@ -368,25 +387,26 @@ public final class ForumView {
     }
 
     private void exitCompose() {
-        mode = Mode.LIST; bodyText.setLength(0); bodyFocused = false;
+        mode = Mode.LIST; bodyLines.setLength(0); bodyFocused = false;
+        if (bodyField != null) bodyField.setText("");
         removeTitleField();
     }
 
-    /** Forwarded key/char events while composing the body field. */
-    public boolean charTyped(char chr, int modifiers) {
-        if (mode != Mode.COMPOSE || !bodyFocused) return false;
-        if (bodyText.length() < 2000) bodyText.append(chr);
-        return true;
-    }
-
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (mode != Mode.COMPOSE || !bodyFocused) return false;
-        if (keyCode == 259 && bodyText.length() > 0) { // backspace
-            bodyText.deleteCharAt(bodyText.length() - 1);
+        if (mode != Mode.COMPOSE || !bodyFocused || bodyField == null) return false;
+        // IME composition uses Enter / digits to confirm candidates. Never swallow
+        // plain Enter here; only Shift+Enter commits a newline.
+        if ((keyCode == 257 || keyCode == 335) && (modifiers & 1) != 0) {
+            String line = bodyField.getText();
+            if (bodyLines.length() + line.length() < 2000) {
+                bodyLines.append(line).append('\n');
+                bodyField.setText("");
+            }
             return true;
         }
-        if (keyCode == 257 || keyCode == 335) { // enter -> newline
-            if (bodyText.length() < 2000) bodyText.append('\n');
+        if (keyCode == 259 && bodyField.getText().isEmpty()
+                && bodyLines.length() > 0 && bodyLines.charAt(bodyLines.length() - 1) == '\n') {
+            bodyLines.deleteCharAt(bodyLines.length() - 1); // backspace over newline
             return true;
         }
         return false;
@@ -408,7 +428,7 @@ public final class ForumView {
 
     private void publish(ForumData.Status status, String me, java.util.function.Consumer<String> feedback) {
         String title = titleField == null ? "" : titleField.getText().trim();
-        String body = bodyText.toString().trim();
+        String body = bodyText().trim();
         if (title.isEmpty() || body.isEmpty()) {
             feedback.accept("标题和正文不能为空");
             return;
@@ -423,7 +443,7 @@ public final class ForumView {
             return;
         }
         removeTitleField();
-        bodyText.setLength(0);
+        bodyLines.setLength(0);
         bodyFocused = false;
         mode = Mode.LIST;
         replyTo = "";

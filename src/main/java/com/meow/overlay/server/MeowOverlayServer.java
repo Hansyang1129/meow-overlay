@@ -95,6 +95,7 @@ public final class MeowOverlayServer implements ModInitializer {
             case ChatProtocol.K_MAIL -> {
                 DATA.markKnown(target);
                 DATA.addMail(target, from, text);
+                DATA.addHistory(ChatProtocol.K_DM, from + "|" + target, from, text);
                 deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM,
                         "", "留言已保存，等待 " + target + " 上线", target));
             }
@@ -282,16 +283,28 @@ public final class MeowOverlayServer implements ModInitializer {
                 }
             }
             case ChatProtocol.K_HISTORY_REQ -> {
-                // target = group / dm target; only members may read group history
-                if (DATA.groupNames().contains(target)
-                        && !DATA.groupMembers(target).contains(from)) {
-                    deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM,
-                            "", "非群成员无法查看历史", ""));
+                // target = group / dm peer; only members may read group history
+                if (DATA.groupNames().contains(target)) {
+                    if (!DATA.groupMembers(target).contains(from)) {
+                        deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM,
+                                "", "非群成员无法查看历史", ""));
+                    } else {
+                        for (ChatDataStore.Hist h : DATA.historyFor(target, 100)) {
+                            deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_HISTORY,
+                                    h.sender(), h.body(),
+                                    ChatProtocol.joinList(h.kind(), h.scope(), Long.toString(h.sentAt()))));
+                        }
+                    }
                 } else {
-                    for (ChatDataStore.Hist h : DATA.historyFor(target, 100)) {
+                    // DM history: scope stores "sender|recipient", render peer relative to requester.
+                    for (ChatDataStore.Hist h : DATA.dmHistoryFor(from, target, 100)) {
+                        String[] p = h.scope().split("\\|", -1);
+                        String peer = p.length == 2
+                                ? (h.sender().equalsIgnoreCase(p[0]) ? p[1] : p[0]) : h.sender();
                         deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_HISTORY,
-                                h.sender(), h.body(),
-                                ChatProtocol.joinList(h.kind(), h.scope(), Long.toString(h.sentAt()))));
+                                peer, h.body(),
+                                ChatProtocol.joinList(ChatProtocol.K_DM, h.scope(),
+                                        Long.toString(h.sentAt()))));
                     }
                 }
             }
@@ -420,15 +433,16 @@ public final class MeowOverlayServer implements ModInitializer {
         if (to == null) {
             DATA.markKnown(target);
             DATA.addMail(target, from, text);
+            DATA.addHistory(ChatProtocol.K_DM, from + "|" + target, from, text);
             deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM,
                     "", "留言已保存，等待 " + target + " 上线", target));
             return;
         }
+        DATA.addHistory(ChatProtocol.K_DM, from + "|" + target, from, text);
         deliver(to, new ChatProtocol.Deliver(ChatProtocol.K_DM, from, text, ""));
-        // Self-chat: the dm above already reaches the sender. No echo, or it shows twice.
-        if (to != sender) {
-            deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_DM_ECHO, target, text, ""));
-        }
+        // Always ack the sender (including self-chat) so the outbox never sticks in 发送中.
+        // better-chat ignores dm-echo when rendering, so self-chat does not duplicate a bubble.
+        deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_DM_ECHO, target, text, ""));
     }
 
     private void group(MinecraftServer server, ServerPlayerEntity sender, String from, String target, String text) {

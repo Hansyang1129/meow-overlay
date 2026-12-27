@@ -350,6 +350,22 @@ public final class ChatDataStore {
         return out;
     }
 
+    /** Last N DM messages between two players (scope = "a|b"), oldest first. */
+    public List<Hist> dmHistoryFor(String player, String peer, int limit) {
+        List<Hist> out = new ArrayList<>();
+        for (int i = history.size() - 1; i >= 0 && out.size() < limit; i--) {
+            Hist h = history.get(i);
+            if (!ChatProtocol.K_DM.equals(h.kind())) continue;
+            String[] p = h.scope().split("\\|", -1);
+            if (p.length != 2) continue;
+            boolean involves = (p[0].equalsIgnoreCase(player) && p[1].equalsIgnoreCase(peer))
+                    || (p[1].equalsIgnoreCase(player) && p[0].equalsIgnoreCase(peer));
+            if (involves) out.add(h);
+        }
+        java.util.Collections.reverse(out);
+        return out;
+    }
+
     private void saveHistory() {
         String body = history.stream()
                 .map(h -> String.join(Character.toString(F), h.kind(), h.scope(), h.sender(),

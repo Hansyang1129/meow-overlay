@@ -76,6 +76,7 @@ tasks.register('remapDevJar', JavaExec) {
     classpath = configurations.remapTool
     mainClass = 'net.fabricmc.tinyremapper.Main'
     def outJar = layout.buildDirectory.file("devlibs/${base.archivesName.get()}-${project.version}-remapped.jar").get().asFile
+    inputs.file(tasks.named('jar').get().archiveFile)
     outputs.file(outJar)
     ext.outputJar = outJar
     doFirst {
@@ -169,7 +170,9 @@ tasks.register('bundleReleaseJar') {
                 ],
                 'com/meow/overlay/mixin/KeyboardMixin': [
                     'onKey': 'method_1466',
-                    'onKey(JIIIZ)V': 'method_1466(JIIIZ)V'
+                    'onKey(JIIIZ)V': 'method_1466(JIIIZ)V',
+                    'onChar': 'method_1457',
+                    'onChar(JII)V': 'method_1457(JII)V'
                 ]
             ]
             def mappings = [:]

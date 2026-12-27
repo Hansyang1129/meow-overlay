@@ -8,27 +8,50 @@ public final class ChatOutbox {
     public enum Status { SENDING, SENT, UNREAD, READ }
 
     private static final Map<String, Status> STATUS = new LinkedHashMap<>();
+    private static final Map<String, Long> SENDING_AT = new LinkedHashMap<>();
     private static final int MAX = 100;
+    /** Never leave a bubble stuck in 发送中 if an ack is lost. */
+    private static final long SENDING_TIMEOUT_MS = 8000L;
 
     private ChatOutbox() {}
 
     public static String key(String target, String text) { return target + "\u0000" + text; }
 
     public static synchronized void note(String target, String text, Status s) {
-        STATUS.put(key(target, text), s);
+        String k = key(target, text);
+        STATUS.put(k, s);
+        if (s == Status.SENDING) SENDING_AT.put(k, System.currentTimeMillis());
+        else SENDING_AT.remove(k);
         while (STATUS.size() > MAX) {
             String first = STATUS.keySet().iterator().next();
             STATUS.remove(first);
+            SENDING_AT.remove(first);
         }
     }
 
+    private static synchronized Status live(String k) {
+        Status s = STATUS.get(k);
+        if (s == Status.SENDING) {
+            Long at = SENDING_AT.get(k);
+            if (at == null || System.currentTimeMillis() - at > SENDING_TIMEOUT_MS) {
+                STATUS.put(k, Status.SENT);
+                SENDING_AT.remove(k);
+                return Status.SENT;
+            }
+        }
+        return s;
+    }
+
     public static synchronized Status get(String target, String text) {
-        return STATUS.getOrDefault(key(target, text), Status.SENT);
+        Status s = live(key(target, text));
+        return s == null ? Status.SENT : s;
     }
 
     /** Called when dm-echo arrives (target online, message delivered). */
     public static synchronized void markSent(String target, String text) {
-        STATUS.put(key(target, text), Status.SENT);
+        String k = key(target, text);
+        STATUS.put(k, Status.SENT);
+        SENDING_AT.remove(k);
     }
 
     /** Called when server says the message was stored as offline mail. */
@@ -44,8 +67,9 @@ public final class ChatOutbox {
     /** Latest status for a target, used when a bubble has no exact text match. */
     public static synchronized Status latest(String target) {
         Status found = null;
-        for (Map.Entry<String, Status> e : STATUS.entrySet()) {
-            if (e.getKey().startsWith(target + "\u0000")) found = e.getValue();
+        String prefix = target + "\u0000";
+        for (String k : STATUS.keySet()) {
+            if (k.startsWith(prefix)) found = live(k);
         }
         return found == null ? Status.SENT : found;
     }
