@@ -84,6 +84,10 @@ Minecraft 1.20.1 Fabric 客户端叠加层 mod：内置 GraalJS 插件系统 + �
 
 服务端 `server.properties` 需 `online-mode=false`，`eula.txt` 需 `eula=true`。
 
+## 许可
+
+MITNC-1.1（MIT + No Capture License，见 [`LICENSE`](LICENSE)；SPDX: `LicenseRef-MITNC-1.1`）
+
 ## 协作边界
 
 见 [COLLABORATION.md](COLLABORATION.md)。
