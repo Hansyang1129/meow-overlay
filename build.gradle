@@ -125,7 +125,16 @@ tasks.register('bundleReleaseJar') {
                         }
                         if (!seen.add(n)) continue
                         zos.putNextEntry(new java.util.zip.ZipEntry(n))
-                        zos.write(zis.readAllBytes())
+                        if (n == 'meow-overlay.mixins.json') {
+                            def txt = new String(zis.readAllBytes(), 'UTF-8')
+                            if (!txt.contains('"refmap"')) {
+                                txt = txt.replace('"required": true,',
+                                        '"required": true,\n  "refmap": "meow-overlay-refmap.json",')
+                            }
+                            zos.write(txt.getBytes('UTF-8'))
+                        } else {
+                            zos.write(zis.readAllBytes())
+                        }
                         zos.closeEntry()
                     }
                 }
@@ -137,6 +146,27 @@ tasks.register('bundleReleaseJar') {
                 zos.write((lines.join('\n') + '\n').getBytes('UTF-8'))
                 zos.closeEntry()
             }
+            // Mixin @Inject targets are written in yarn names; provide intermediary
+            // refMap so Mixin can resolve them in production (named -> intermediary).
+            zos.putNextEntry(new java.util.zip.ZipEntry('meow-overlay-refmap.json'))
+            zos.write('''{
+  "mappings": {
+    "com.meow.overlay.mixin.ClientTickMixin": {
+      "tick": "Lnet/minecraft/class_310;method_1574()V"
+    },
+    "com.meow.overlay.mixin.ChatHudMixin": {
+      "addMessage(Lnet/minecraft/text/Text;)V": "Lnet/minecraft/class_338;method_1812(Lnet/minecraft/class_2561;)V"
+    },
+    "com.meow.overlay.mixin.ChatSendMixin": {
+      "sendMessage": "Lnet/minecraft/class_408;method_44056(Ljava/lang/String;Z)Z"
+    },
+    "com.meow.overlay.mixin.KeyboardMixin": {
+      "onKey": "Lnet/minecraft/class_309;method_1466(JIIIZ)V"
+    }
+  }
+}
+'''.getBytes('UTF-8'))
+            zos.closeEntry()
         }
     }
 }
