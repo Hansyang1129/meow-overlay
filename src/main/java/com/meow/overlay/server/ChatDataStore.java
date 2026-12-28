@@ -45,8 +45,7 @@ public final class ChatDataStore {
     private final Map<String, String> groupTypes = new LinkedHashMap<>();   // group -> public/restricted/private
     private final Map<String, String> groupOwners = new LinkedHashMap<>();  // group -> owner
     private final Set<String> applications = new LinkedHashSet<>();         // group|applicant
-    private final List<Hist> history = new ArrayList<>();                    // delivered chat messages
-    private static final int HISTORY_MAX = 500;
+    private final List<Hist> history = new ArrayList<>();                    // delivered chat messages (kept permanently)
 
     public record Mail(String to, String from, String body, long sentAt, boolean read) {}
     /** group mail line: group \u001f to \u001f from \u001f msgId \u001f body \u001f sentAt \u001f read */
@@ -331,16 +330,21 @@ public final class ChatDataStore {
                 history.add(new Hist(p[0], p[1], p[2], p[4], Long.parseLong(p[3])));
             } catch (NumberFormatException ignored) {}
         });
-        if (history.size() > HISTORY_MAX) {
-            history.subList(0, history.size() - HISTORY_MAX).clear();
-        }
     }
 
-    /** Record a delivered chat message and persist. */
+    /** Record a delivered chat message. Rolls are permanent: append one line, never rewrite. */
     public void addHistory(String kind, String scope, String sender, String body) {
-        history.add(new Hist(kind, scope, sender, cleanBody(body), System.currentTimeMillis()));
-        while (history.size() > HISTORY_MAX) history.remove(0);
-        saveHistory();
+        Hist h = new Hist(kind, scope, sender, cleanBody(body), System.currentTimeMillis());
+        history.add(h);
+        String line = String.join(Character.toString(F), h.kind(), h.scope(), h.sender(),
+                Long.toString(h.sentAt()), h.body());
+        try {
+            Files.createDirectories(DIR);
+            Files.writeString(HISTORY, line + "\n", StandardCharsets.UTF_8,
+                    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            System.err.println("[meow] cannot append " + HISTORY.getFileName() + ": " + e.getMessage());
+        }
     }
 
     /** Strip newlines and field delimiters so line-based .dat files never split a record. */
@@ -373,14 +377,6 @@ public final class ChatDataStore {
         }
         java.util.Collections.reverse(out);
         return out;
-    }
-
-    private void saveHistory() {
-        String body = history.stream()
-                .map(h -> String.join(Character.toString(F), h.kind(), h.scope(), h.sender(),
-                        Long.toString(h.sentAt()), h.body()))
-                .collect(Collectors.joining("\n"));
-        write(HISTORY, body);
     }
 
     private void loadLines(Path file, java.util.function.Consumer<String> sink) {

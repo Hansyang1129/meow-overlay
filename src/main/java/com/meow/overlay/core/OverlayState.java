@@ -12,7 +12,7 @@ public final class OverlayState {
     private volatile boolean visible = false;
     private final List<Line> lines = Collections.synchronizedList(new ArrayList<>());
     private volatile String title = "Meow Overlay";
-    private static final int MAX_LINES = 200;
+    private static final int MAX_LINES = 5000;
 
     // client-side hook: applies Screen open/close on visibility change
     private volatile Consumer<Boolean> visibilityListener = null;

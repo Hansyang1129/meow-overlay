@@ -248,6 +248,9 @@ public final class MeowNetwork {
                 lineBody = "[DM " + sender + "] " + body;
                 dupAlt = "[留言 " + sender + "] " + body; // already delivered as offline mail
             }
+        } else if (ChatProtocol.K_GROUP_SYS.equals(origKind)) {
+            color = 0xFF9AA5B1;
+            lineBody = "[GS|" + scope + "] " + body;
         } else {
             color = 0xFFFFD479;
             lineBody = "[G|" + scope + "|" + sender + "] " + body;

@@ -305,7 +305,7 @@ public final class MeowOverlayServer implements ModInitializer {
                         deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM,
                                 "", "非群成员无法查看历史", ""));
                     } else {
-                        for (ChatDataStore.Hist h : DATA.historyFor(target, 100)) {
+                        for (ChatDataStore.Hist h : DATA.historyFor(target, HISTORY_FETCH)) {
                             deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_HISTORY,
                                     h.sender(), h.body(),
                                     ChatProtocol.joinList(h.kind(), h.scope(), Long.toString(h.sentAt()))));
@@ -313,7 +313,7 @@ public final class MeowOverlayServer implements ModInitializer {
                     }
                 } else {
                     // DM history: from = real sender, extra scope slot carries the peer (other party).
-                    for (ChatDataStore.Hist h : DATA.dmHistoryFor(from, target, 100)) {
+                    for (ChatDataStore.Hist h : DATA.dmHistoryFor(from, target, HISTORY_FETCH)) {
                         String[] p = h.scope().split("\\|", -1);
                         String peer = p.length == 2
                                 ? (h.sender().equalsIgnoreCase(p[0]) ? p[1] : p[0]) : h.sender();
@@ -547,6 +547,8 @@ public final class MeowOverlayServer implements ModInitializer {
             new java.util.concurrent.atomic.AtomicLong();
     private static final java.util.concurrent.atomic.AtomicLong GROUP_SEQ =
             new java.util.concurrent.atomic.AtomicLong();
+    /** Max rows sent for one history request; server keeps every row on disk regardless. */
+    private static final int HISTORY_FETCH = 1000;
 
     private void sendGroupMembers(MinecraftServer server, ServerPlayerEntity to, String group) {
         Set<String> members = DATA.groupMembers(group);
@@ -598,10 +600,11 @@ public final class MeowOverlayServer implements ModInitializer {
                 ChatProtocol.joinList(owners.toArray(new String[0]))));
     }
 
-    /** Broadcast a system notice to all online members of a group (join/leave/kick/dismiss). */
+    /** Broadcast a system notice to all online members of a group (join/leave/kick/dismiss) and persist it. */
     private void groupSys(MinecraftServer server, String group, String text) {
         java.util.Set<String> members = DATA.groupMembers(group);
         if (members == null) return;
+        DATA.addHistory(ChatProtocol.K_GROUP_SYS, group, "", text);
         ChatProtocol.Deliver d = new ChatProtocol.Deliver(ChatProtocol.K_GROUP_SYS, group, text, "");
         for (String name : members) {
             ServerPlayerEntity p = server.getPlayerManager().getPlayer(name);
