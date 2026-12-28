@@ -46,13 +46,14 @@ public final class ChatDataStore {
     private final Map<String, String> groupOwners = new LinkedHashMap<>();  // group -> owner
     private final Set<String> applications = new LinkedHashSet<>();         // group|applicant
     private final List<Hist> history = new ArrayList<>();                    // delivered chat messages (kept permanently)
+    private long nextSeq = 1;                                               // monotonic per-row sequence for incremental sync
 
     public record Mail(String to, String from, String body, long sentAt, boolean read) {}
     /** group mail line: group \u001f to \u001f from \u001f msgId \u001f body \u001f sentAt \u001f read */
     public record GroupMail(String group, String to, String from, String msgId,
                             String body, long sentAt, boolean read) {}
-    /** history line: kind \u001f scope(group/target) \u001f sender \u001f body \u001f sentAt */
-    public record Hist(String kind, String scope, String sender, String body, long sentAt) {}
+    /** history line: kind \u001f scope \u001f sender \u001f sentAt \u001f seq \u001f body (seq appended in 0.1.4) */
+    public record Hist(String kind, String scope, String sender, String body, long sentAt, long seq) {}
 
     public static String readKey(String sender, String recipient, String body) {
         return sender + F + recipient + F + body;
@@ -323,21 +324,35 @@ public final class ChatDataStore {
         });
         loadLines(GROUP_APPS, applications::add);
         loadLines(HISTORY, line -> {
-            // kind \u001f scope \u001f sender \u001f sentAt \u001f body (body may contain F)
-            String[] p = line.split(Character.toString(F), 5);
-            if (p.length < 5) return;
+            // new: kind F scope F sender F sentAt F seq F body ; legacy: kind F scope F sender F sentAt F body
+            String[] p = line.split(Character.toString(F), 6);
             try {
-                history.add(new Hist(p[0], p[1], p[2], p[4], Long.parseLong(p[3])));
+                if (p.length >= 6 && p[4].matches("\\d+")) {
+                    history.add(new Hist(p[0], p[1], p[2], p[5], Long.parseLong(p[3]), Long.parseLong(p[4])));
+                } else {
+                    String[] q = line.split(Character.toString(F), 5);
+                    if (q.length < 5) return;
+                    history.add(new Hist(q[0], q[1], q[2], q[4], Long.parseLong(q[3]), -1));
+                }
             } catch (NumberFormatException ignored) {}
         });
+        // Assign sequence numbers to legacy rows, then point nextSeq past the highest.
+        long max = 0;
+        for (int i = 0; i < history.size(); i++) {
+            Hist h = history.get(i);
+            long s = h.seq() > 0 ? h.seq() : i + 1;
+            if (s != h.seq()) history.set(i, new Hist(h.kind(), h.scope(), h.sender(), h.body(), h.sentAt(), s));
+            if (s > max) max = s;
+        }
+        nextSeq = Math.max(max + 1, history.size() + 1L);
     }
 
     /** Record a delivered chat message. Rolls are permanent: append one line, never rewrite. */
     public void addHistory(String kind, String scope, String sender, String body) {
-        Hist h = new Hist(kind, scope, sender, cleanBody(body), System.currentTimeMillis());
+        Hist h = new Hist(kind, scope, sender, cleanBody(body), System.currentTimeMillis(), nextSeq++);
         history.add(h);
         String line = String.join(Character.toString(F), h.kind(), h.scope(), h.sender(),
-                Long.toString(h.sentAt()), h.body());
+                Long.toString(h.sentAt()), Long.toString(h.seq()), h.body());
         try {
             Files.createDirectories(DIR);
             Files.writeString(HISTORY, line + "\n", StandardCharsets.UTF_8,
@@ -353,22 +368,23 @@ public final class ChatDataStore {
         return s.replace('\r', ' ').replace('\n', ' ').replace(F, ' ').replace('\u001e', ' ');
     }
 
-    /** Last N messages for a scope (group name / dm target), oldest first. */
-    public List<Hist> historyFor(String scope, int limit) {
+    /** Last N messages for a scope newer than afterSeq (0 = from the beginning), oldest first. */
+    public List<Hist> historyFor(String scope, int limit, long afterSeq) {
         List<Hist> out = new ArrayList<>();
         for (int i = history.size() - 1; i >= 0 && out.size() < limit; i--) {
-            if (history.get(i).scope().equalsIgnoreCase(scope)) out.add(history.get(i));
+            Hist h = history.get(i);
+            if (h.seq() > afterSeq && h.scope().equalsIgnoreCase(scope)) out.add(h);
         }
         java.util.Collections.reverse(out);
         return out;
     }
 
-    /** Last N DM messages between two players (scope = "a|b"), oldest first. */
-    public List<Hist> dmHistoryFor(String player, String peer, int limit) {
+    /** Last N DM messages between two players (scope = "a|b") newer than afterSeq, oldest first. */
+    public List<Hist> dmHistoryFor(String player, String peer, int limit, long afterSeq) {
         List<Hist> out = new ArrayList<>();
         for (int i = history.size() - 1; i >= 0 && out.size() < limit; i--) {
             Hist h = history.get(i);
-            if (!ChatProtocol.K_DM.equals(h.kind())) continue;
+            if (h.seq() <= afterSeq || !ChatProtocol.K_DM.equals(h.kind())) continue;
             String[] p = h.scope().split("\\|", -1);
             if (p.length != 2) continue;
             boolean involves = (p[0].equalsIgnoreCase(player) && p[1].equalsIgnoreCase(peer))

@@ -233,9 +233,21 @@ public final class MeowNetwork {
         if (p.length > 2) {
             try { when = Long.parseLong(p[2]); } catch (NumberFormatException ignored) {}
         }
-        String me = client.player == null ? "" : client.player.getName().getString();
+        long seq = 0L;
+        if (p.length > 3) {
+            try { seq = Long.parseLong(p[3]); } catch (NumberFormatException ignored) {}
+        }
         String body = d.text() == null ? "" : d.text();
         String sender = d.from() == null ? "" : d.from();
+        renderHistoryRow(origKind, scope, sender, body, when);
+        // Persist locally so the next launch renders instantly and the server only sends newer rows.
+        ChatCache.append(seq, origKind, scope, sender, body, when);
+    }
+
+    /** Render one history row on the overlay (deduplicated against what is already shown). */
+    static void renderHistoryRow(String origKind, String scope, String sender, String body, long when) {
+        var client = net.minecraft.client.MinecraftClient.getInstance();
+        String me = client.player == null ? "" : client.player.getName().getString();
         String lineBody;
         int color;
         String dupAlt = null;
@@ -368,9 +380,9 @@ public final class MeowNetwork {
         request(ChatProtocol.K_GROUP_MEMBERS_REQ, group, "");
     }
 
-    /** Request persisted history for a group / dm target. */
-    public static void requestHistory(String scope) {
-        request(ChatProtocol.K_HISTORY_REQ, scope, "");
+    /** Request persisted history for a group / dm target, only rows newer than afterSeq. */
+    public static void requestHistory(String scope, long afterSeq) {
+        request(ChatProtocol.K_HISTORY_REQ, scope, Long.toString(Math.max(0L, afterSeq)));
     }
 
     public static void requestGroupDirectory() {

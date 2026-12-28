@@ -299,28 +299,33 @@ public final class MeowOverlayServer implements ModInitializer {
                 }
             }
             case ChatProtocol.K_HISTORY_REQ -> {
-                // target = group / dm peer; only members may read group history
+                // target = group / dm peer; text = afterSeq cursor (0/empty = full fetch)
+                long afterSeq = 0L;
+                if (text != null && !text.isEmpty()) {
+                    try { afterSeq = Long.parseLong(text.trim()); } catch (NumberFormatException ignored) {}
+                }
                 if (DATA.groupNames().contains(target)) {
                     if (!DATA.groupMembers(target).contains(from)) {
                         deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_SYSTEM,
                                 "", "非群成员无法查看历史", ""));
                     } else {
-                        for (ChatDataStore.Hist h : DATA.historyFor(target, HISTORY_FETCH)) {
+                        for (ChatDataStore.Hist h : DATA.historyFor(target, HISTORY_FETCH, afterSeq)) {
                             deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_HISTORY,
                                     h.sender(), h.body(),
-                                    ChatProtocol.joinList(h.kind(), h.scope(), Long.toString(h.sentAt()))));
+                                    ChatProtocol.joinList(h.kind(), h.scope(),
+                                            Long.toString(h.sentAt()), Long.toString(h.seq()))));
                         }
                     }
                 } else {
                     // DM history: from = real sender, extra scope slot carries the peer (other party).
-                    for (ChatDataStore.Hist h : DATA.dmHistoryFor(from, target, HISTORY_FETCH)) {
+                    for (ChatDataStore.Hist h : DATA.dmHistoryFor(from, target, HISTORY_FETCH, afterSeq)) {
                         String[] p = h.scope().split("\\|", -1);
                         String peer = p.length == 2
                                 ? (h.sender().equalsIgnoreCase(p[0]) ? p[1] : p[0]) : h.sender();
                         deliver(sender, new ChatProtocol.Deliver(ChatProtocol.K_HISTORY,
                                 h.sender(), h.body(),
                                 ChatProtocol.joinList(ChatProtocol.K_DM, peer,
-                                        Long.toString(h.sentAt()))));
+                                        Long.toString(h.sentAt()), Long.toString(h.seq()))));
                     }
                 }
             }

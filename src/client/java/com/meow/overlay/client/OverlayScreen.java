@@ -100,6 +100,7 @@ public final class OverlayScreen extends Screen {
         renderedMode = state.displayMode();
         computeRects();
         createInput();
+        ChatCache.ensureLoaded();
         MeowNetwork.refreshRoster();
         synchronized (INSTANCES) { INSTANCES.add(this); }
     }
@@ -602,7 +603,7 @@ public final class OverlayScreen extends Screen {
         String k = "members:" + s.target();
         if (readSent.add(k)) {
             MeowNetwork.requestGroupMembers(s.target());
-            MeowNetwork.requestHistory(s.target());
+            MeowNetwork.requestHistory(s.target(), ChatCache.lastSeq(s.target()));
         }
         for (OverlayState.Line line : state.getLines()) {
             String t = line.text();
@@ -619,7 +620,7 @@ public final class OverlayScreen extends Screen {
     /** Send read receipts for incoming DMs in the currently open session (once each). */
     private void markSessionRead(Session s) {
         if (readSent.add("dmhist:" + s.target())) {
-            MeowNetwork.requestHistory(s.target());
+            MeowNetwork.requestHistory(s.target(), ChatCache.lastSeq(s.target()));
         }
         for (OverlayState.Line line : state.getLines()) {
             String t = line.text();
